@@ -91,6 +91,7 @@ body.compact #stocks{gap:10px!important}
 .steps .chain{flex:none;display:flex;gap:6px;align-items:center}
 .cdiv{flex:none;width:2px;align-self:stretch;background:var(--line);margin:0 12px;border-radius:2px}
 .stp .rl{display:block;white-space:nowrap}
+.stp:has(.rl){max-width:none}
 .stp.closed{background:rgba(125,135,150,.14);border-color:rgba(125,135,150,.35)}
 .stp.closed .st{color:var(--muted)}
 .sstats small{font-size:.7em;color:var(--muted);font-weight:500}
@@ -463,7 +464,7 @@ const DEFAULT_STRATS=[
   marks:[{v:177.20,t:"BE at start"},{v:184.94,t:"BE now"},{v:169.73,t:"BE if $180 expires"}],
   stats:[["Banked (closed calls)",-774],["Open credit",1521],["LEAP cost",-7720]],
   extra:"If called away at $180 and you close both legs: about +$1,027.",
-  steps:[["Nov 13","Bought Dec 17 '27 $100 LEAP",-7720,"A"],["Nov 13","Sold Dec 18 $185 call",495,"B"],["Nov 20","−Dec 18 $185 → +Dec 18 $160",163,"B"],["Nov 23","−Dec 18 $160 → +Apr 16 '27 $180",89,"B"]],
+  steps:[["Nov 13","Bought Dec 17 '27 $100 LEAP",-7720,"A"],["Nov 13","Sold Dec 18 $185 call",495,"B"],["Nov 20","Bought back Dec 18 $185 call → Sold Dec 18 $160 call",163,"B"],["Nov 23","Bought back Dec 18 $160 call → Sold Apr 16 '27 $180 call",89,"B"]],
   plan:"Buy back the $180 at $7.60 (GTC) to bank about +$760 and drop the break-even to $177.33. Roll up and out only for a credit; never roll down."},
  {sym:"NVDA",name:"Short puts → wheel",
   legs:[{kind:"put",side:"short",strike:150,exp:"2026-12-11",qty:1,prem:8.37,label:"Short put",chain:"B"},
@@ -471,9 +472,9 @@ const DEFAULT_STRATS=[
   marks:[{v:145.47,t:"Cost if $150 assigned"},{v:149.41,t:"Cost if $155 assigned"}],
   stats:[["Banked (closed puts)",-1531],["Open credit",2620],["Cash if both assigned",30500,"n"]],
   extra:"The cost if assigned counts every roll in that chain, so it is what the 100 shares would really cost you.",
-  steps:[["Nov 20","Sold Nov 27 $120 put",94,"A"],["Nov 20","−Nov 27 $120 → +Dec 4 $115",6,"A"],["Nov 23","Bought back Dec 4 $115 (chain done)",-23,"A"],
-         ["Nov 23","Sold Nov 27 $155 put",226,"B"],["Nov 24","−Nov 27 $155 → +Dec 11 $150",227,"B"],
-         ["Nov 23","Sold Dec 7 $155 put",392,"C"],["Nov 25","−Dec 7 $155 → +Dec 18 $155",167,"C"]],
+  steps:[["Nov 20","Sold Nov 27 $120 put",94,"A"],["Nov 20","Bought back Nov 27 $120 put → Sold Dec 4 $115 put",6,"A"],["Nov 23","Bought back Dec 4 $115 (chain done)",-23,"A"],
+         ["Nov 23","Sold Nov 27 $155 put",226,"B"],["Nov 24","Bought back Nov 27 $155 put → Sold Dec 11 $150 put",227,"B"],
+         ["Nov 23","Sold Dec 7 $155 put",392,"C"],["Nov 25","Bought back Dec 7 $155 put → Sold Dec 18 $155 put",167,"C"]],
   plan:"If assigned, start the wheel: sell covered calls above your cost if assigned."},
  {sym:"TSLA",name:"Covered calls",
   legs:[{kind:"call",side:"short",strike:410,exp:"2026-12-18",qty:1,prem:16.39,label:"Covered call",chain:"C"},
@@ -482,9 +483,9 @@ const DEFAULT_STRATS=[
   marks:[{v:401.53,t:"Share cost (NB avg)"}],
   stats:[["Banked (closed calls)",123],["Open credit",6216],["Shares covered",1153,"cov"]],
   extra:"Shares covered counts your short Tesla calls that rely on shares (spreads don't), including the collar's $450 call. Each contract = 100 shares.",
-  steps:[["Nov 11","Sold Dec 11 $395 calls ×2",3550,"A"],["Nov 16","−Dec 11 $395 ×2 → +Feb 19 '27 $440 ×2",608,"A"],
-         ["Nov 11","Sold Dec 11 $400/$430 ×2",1614,"B"],["Nov 20","−Dec 11 $400/$430 → +Dec 11 $380/$405",223,"B"],["Nov 23","−Dec 11 $380/$405 → +Feb 19 '27 $390/$415",-98,"B"],
-         ["Nov 27","−Dec 11 $400/$430 → +Dec 18 $410",442,"C"],
+  steps:[["Nov 11","Sold Dec 11 $395 calls ×2",3550,"A"],["Nov 16","Bought back Dec 11 $395 calls ×2 → Sold Feb 19 '27 $440 calls ×2",608,"A"],
+         ["Nov 11","Sold Dec 11 $400/$430 ×2",1614,"B"],["Nov 20","Bought back Dec 11 $400, sold $430 → Sold Dec 11 $380, bought $405",223,"B"],["Nov 23","Bought back Dec 11 $380, sold $405 → Sold Feb 19 '27 $390, bought $415",-98,"B"],
+         ["Nov 27","Bought back Dec 11 $400, sold $430 → Sold Dec 18 $410 call",442,"C"],
          ["Nov 27","953 shares arrived",null]],
   plan:"The shares have landed: sell the Feb $415 so the $390 becomes a plain covered call. Watch the Dec 18 $410."},
  {sym:"TSLA",name:"Put credit spreads",
@@ -493,7 +494,7 @@ const DEFAULT_STRATS=[
   marks:[{v:371.85,t:"BE $380/$365"},{v:353.15,t:"BE $355/$345"}],
   stats:[["Banked (closed rolls)",-889],["Open credit",1000],["Max loss left",-1500]],
   extra:"",
-  steps:[["Oct 26","Sold Nov 9 $380/$365",335,"A"],["Nov 6","−Nov 9 $380/$365 → +Nov 27 $380/$365",-309,"A"],["Nov 20","−Nov 27 $380/$365 → +Dec 18 $380/$365",-100,"A"],
+  steps:[["Oct 26","Sold Nov 9 $380/$365",335,"A"],["Nov 6","Bought back Nov 9 $380, sold $365 → Sold Nov 27 $380, bought $365",-309,"A"],["Nov 20","Bought back Nov 27 $380, sold $365 → Sold Dec 18 $380, bought $365",-100,"A"],
          ["Nov 2","Sold Dec 18 $355/$345",185,"B"]],
   plan:"Alert at $360. If Tesla breaks $355, roll out to January for a credit."},
  {sym:"TSLA",name:"Collar (crash insurance)",
@@ -590,18 +591,18 @@ function editHTML(s,i){
    <div><h4>Break-even and cost lines</h4>${s.marks.map((m,j)=>`<div class="row">${I(`marks.${j}.t`,m.t,"text",190)} ${I(`marks.${j}.v`,m.v,"number",90)} ${X("delMark",j,"Remove this line")}</div>`).join("")}
      <button class="btn ebtn" data-act="addMark">+ Line</button></div>
    <div><h4>Roll history</h4>${s.steps.map((a,j)=>`<div class="row">${I(`steps.${j}.0`,a[0],"text",64)} ${I(`steps.${j}.1`,a[1],"text",230)} ${I(`steps.${j}.2`,a[2]??"","number",80)} ${CS(`steps.${j}.3`,a[3])} ${X("delStep",j,"Remove this step")}</div>`).join("")}
-     <div class="add"><label>Date<input id="ns_date" type="date" value="${isoToday()}"></label><label>What happened<input id="ns_text" type="text" style="width:210px" placeholder="−Dec 18 $410 → +Jan 15 '27 $420"></label>
+     <div class="add"><label>Date<input id="ns_date" type="date" value="${isoToday()}"></label><label>What happened<input id="ns_text" type="text" style="width:210px" placeholder="Bought back Dec 18 $410 call → Sold Jan 15 '27 $420 call"></label>
        <label>Paid (+) / cost (−) $<input id="ns_amt" type="number" step="any" style="width:80px" placeholder="+250"></label><label>Chain${CO("ns_chain",lastC?lastC[3]:"")}</label>
        <label class="ck"><input type="checkbox" id="ns_be" ${s.marks.length?"checked":""}> Move break-even lines by it, over <input id="ns_sh" type="number" value="${100*(firstShort?firstShort.qty:1)}" style="width:62px"> shares</label>
        <button class="btn" data-act="addStep">+ Log it</button></div>
-     <p class="note">For a roll, write − for the option you bought back and + for the one you sold. A credit lowers the break-even lines, a debit raises them. Untick it for call credit spreads.</p></div>
+     <p class="note">For a roll, write what you closed, then →, then what you opened, e.g. "Bought back Dec 18 $410 call → Sold Jan 15 '27 $420 call". Each side shows on its own line. A credit lowers the break-even lines, a debit raises them. Untick it for call credit spreads.</p></div>
    <div><h4>Note</h4><textarea data-p="extra">${esc(s.extra)}</textarea></div>
    <div><h4>Plan</h4><textarea data-p="plan">${esc(s.plan)}</textarea></div>
    <div class="done"><button class="btn primary" data-act="done">Done</button><button class="btn danger" data-act="delStrat">Delete this strategy</button></div>
   </div>`;
 }
-// "−Dec 11 $395 → +Feb 19 '27 $440": bought-back leg on one line, new sold leg on the next
-const rollHTML=t=>/^[−-].+ → \+/.test(t)?t.split(" → ").map(x=>`<span class="rl">${esc(x)}</span>`).join(""):esc(t);
+// "Bought back … → Sold …": what was closed on one line, what was opened on the next
+const rollHTML=t=>/ → /.test(t)?t.split(" → ").map(x=>`<span class="rl">${esc(x)}</span>`).join(""):esc(t);
 function chainGroups(s){const out=[],by={};s.steps.forEach(st=>{const c=st[3];if(c){if(!by[c]){by[c]={c,items:[]};out.push(by[c])}by[c].items.push(st)}else out.push({c:null,items:[st]})});return out}
 function renderStrategies(){
   const box=$("stratView"); if(!box) return;
