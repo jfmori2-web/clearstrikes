@@ -88,6 +88,12 @@ body.compact #stocks{gap:10px!important}
 .stp b{font-family:var(--mono);font-size:.78rem}
 .arr{color:var(--muted);flex:none}
 .plan{margin:0;font-size:.82rem;border-top:1px dashed var(--line);padding-top:8px}
+.steps .chain{flex:none;display:flex;gap:6px;align-items:center}
+.cdiv{flex:none;width:2px;align-self:stretch;background:var(--line);margin:0 12px;border-radius:2px}
+.cdot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:5px;vertical-align:0}
+.cdot.closed{background:transparent;box-shadow:inset 0 0 0 1.5px var(--c)}
+.sstats small{font-size:.7em;color:var(--muted);font-weight:500}
+.sstats em{font-style:normal;font-size:.78rem;color:var(--muted)}
 .sbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
 .ebtn{margin-left:8px;padding:4px 10px;font-size:.8rem}
 .sedit{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:12px;font-size:.82rem}
@@ -370,7 +376,7 @@ function ladderSVG(sym,list,px,w){
 }
 
 function render(){
-  const box=$("stocks"); const W=Math.max(320,box.clientWidth-38);
+  const box=$("stocks"); if(box.clientWidth<50) return; const W=Math.max(320,box.clientWidth-38); drawnW=box.clientWidth;
   const syms=[...new Set(positions.map(p=>p.sym))]; let counts={ok:0,warn:0,bad:0}, redNow=new Set();
   box.innerHTML=syms.map(sym=>{
     const list=positions.filter(p=>p.sym===sym), px=priceOf(sym), q=quotes[sym];
@@ -451,59 +457,65 @@ applyCompact();
 const DEFAULT_ASOF="Nov 27, 2026";
 const DEFAULT_STRATS=[
  {sym:"NVDA",name:"Poor man's covered call",
-  legs:[{kind:"call",side:"long",strike:100,exp:"2027-12-17",qty:1,prem:77.20,label:"LEAP"},
-        {kind:"call",side:"short",strike:180,exp:"2027-04-16",qty:1,prem:15.21,label:"Short call"}],
+  legs:[{kind:"call",side:"long",strike:100,exp:"2027-12-17",qty:1,prem:77.20,label:"LEAP",chain:"A"},
+        {kind:"call",side:"short",strike:180,exp:"2027-04-16",qty:1,prem:15.21,label:"Short call",chain:"B"}],
   marks:[{v:177.20,t:"BE at start"},{v:184.94,t:"BE now"},{v:169.73,t:"BE if $180 expires"}],
   stats:[["Banked (closed calls)",-774],["Open credit",1521],["LEAP cost",-7720]],
   extra:"If called away at $180 and you close both legs: about +$1,027.",
-  steps:[["Nov 13","Bought Dec 2027 $100 LEAP",-7720],["Nov 13","Sold Dec 18 $185 call",495],["Nov 20","Rolled down to Dec 18 $160",163],["Nov 23","Rolled up and out to Apr 16 $180",89]],
+  steps:[["Nov 13","Bought Dec 2027 $100 LEAP",-7720,"A"],["Nov 13","Sold Dec 18 $185 call",495,"B"],["Nov 20","Rolled down to Dec 18 $160",163,"B"],["Nov 23","Rolled up and out to Apr 16 $180",89,"B"]],
   plan:"Buy back the $180 at $7.60 (GTC) to bank about +$760 and drop the break-even to $177.33. Roll up and out only for a credit; never roll down."},
  {sym:"NVDA",name:"Short puts → wheel",
-  legs:[{kind:"put",side:"short",strike:150,exp:"2026-12-11",qty:1,prem:8.37,label:"Short put"},
-        {kind:"put",side:"short",strike:155,exp:"2026-12-18",qty:1,prem:17.83,label:"Short put"}],
+  legs:[{kind:"put",side:"short",strike:150,exp:"2026-12-11",qty:1,prem:8.37,label:"Short put",chain:"B"},
+        {kind:"put",side:"short",strike:155,exp:"2026-12-18",qty:1,prem:17.83,label:"Short put",chain:"C"}],
   marks:[{v:145.47,t:"Cost if $150 assigned"},{v:149.41,t:"Cost if $155 assigned"}],
   stats:[["Banked (closed puts)",-1531],["Open credit",2620],["Cash if both assigned",30500,"n"]],
   extra:"The cost if assigned counts every roll in that chain, so it is what the 100 shares would really cost you.",
-  steps:[["Nov 20","Sold Nov 27 $120 put",94],["Nov 20","Rolled to Dec 4 $115",6],["Nov 23","Closed the $115",-23],["Nov 23","Sold Nov 27 $155 put",226],["Nov 23","Sold Dec 7 $155 put",392],["Nov 24","Rolled $155 → Dec 11 $150",227],["Nov 25","Rolled $155 → Dec 18 $155",167]],
+  steps:[["Nov 20","Sold Nov 27 $120 put",94,"A"],["Nov 20","Rolled to Dec 4 $115",6,"A"],["Nov 23","Bought back the $115 (chain done)",-23,"A"],
+         ["Nov 23","Sold Nov 27 $155 put",226,"B"],["Nov 24","Rolled down and out to Dec 11 $150",227,"B"],
+         ["Nov 23","Sold Dec 7 $155 put",392,"C"],["Nov 25","Rolled out to Dec 18 $155",167,"C"]],
   plan:"If assigned, start the wheel: sell covered calls above your cost if assigned."},
- {sym:"TSLA",name:"Covered calls (1,153 shares)",
-  legs:[{kind:"call",side:"short",strike:410,exp:"2026-12-18",qty:1,prem:16.39,label:"Covered call"},
-        {kind:"call",side:"short",strike:390,strike2:415,exp:"2027-02-19",qty:1,prem:11.63,label:"Call spread"},
-        {kind:"call",side:"short",strike:440,exp:"2027-02-19",qty:2,prem:17.07,label:"Covered call"}],
+ {sym:"TSLA",name:"Covered calls",
+  legs:[{kind:"call",side:"short",strike:410,exp:"2026-12-18",qty:1,prem:16.39,label:"Covered call",chain:"C"},
+        {kind:"call",side:"short",strike:390,strike2:415,exp:"2027-02-19",qty:1,prem:11.63,label:"Call spread",chain:"B"},
+        {kind:"call",side:"short",strike:440,exp:"2027-02-19",qty:2,prem:17.07,label:"Covered call",chain:"A"}],
   marks:[{v:401.53,t:"Share cost (NB avg)"}],
-  stats:[["Banked (closed calls)",123],["Open credit",6216],["Shares at Wealthsimple",1153,"n#"]],
-  extra:"",
-  steps:[["Nov 11","Sold Dec 11 $395 calls ×2",3550],["Nov 11","Sold Dec 11 $400/$430 ×2",1614],["Nov 16","Rolled $395s → Feb $440",608],["Nov 20","Rolled 1× $400/$430 → $380/$405",223],["Nov 23","Rolled $380/$405 → Feb $390/$415",-98],["Nov 27","953 shares arrived",null],["Nov 27","Rolled last $400/$430 → Dec 18 $410",442]],
+  stats:[["Banked (closed calls)",123],["Open credit",6216],["Shares covered",1153,"cov"]],
+  extra:"Shares covered counts your short Tesla calls that rely on shares (spreads don't), including the collar's $450 call. Each contract = 100 shares.",
+  steps:[["Nov 11","Sold Dec 11 $395 calls ×2",3550,"A"],["Nov 16","Rolled $395s → Feb $440",608,"A"],
+         ["Nov 11","Sold Dec 11 $400/$430 ×2",1614,"B"],["Nov 20","Rolled 1× $400/$430 → $380/$405",223,"B"],["Nov 23","Rolled $380/$405 → Feb $390/$415",-98,"B"],
+         ["Nov 27","Rolled the other $400/$430 → Dec 18 $410",442,"C"],
+         ["Nov 27","953 shares arrived",null]],
   plan:"The shares have landed: sell the Feb $415 so the $390 becomes a plain covered call. Watch the Dec 18 $410."},
  {sym:"TSLA",name:"Put credit spreads",
-  legs:[{kind:"put",side:"short",strike:380,strike2:365,exp:"2026-12-18",qty:1,prem:8.15,label:"Put spread"},
-        {kind:"put",side:"short",strike:355,strike2:345,exp:"2026-12-18",qty:1,prem:1.85,label:"Put spread"}],
+  legs:[{kind:"put",side:"short",strike:380,strike2:365,exp:"2026-12-18",qty:1,prem:8.15,label:"Put spread",chain:"A"},
+        {kind:"put",side:"short",strike:355,strike2:345,exp:"2026-12-18",qty:1,prem:1.85,label:"Put spread",chain:"B"}],
   marks:[{v:371.85,t:"BE $380/$365"},{v:353.15,t:"BE $355/$345"}],
   stats:[["Banked (closed rolls)",-889],["Open credit",1000],["Max loss left",-1500]],
   extra:"",
-  steps:[["Oct 26","Sold Nov 9 $380/$365",335],["Nov 2","Sold Dec 18 $355/$345",185],["Nov 6","Rolled to Nov 27 $380/$365",-309],["Nov 20","Rolled to Dec 18 $380/$365",-100]],
+  steps:[["Oct 26","Sold Nov 9 $380/$365",335,"A"],["Nov 6","Rolled to Nov 27 $380/$365",-309,"A"],["Nov 20","Rolled to Dec 18 $380/$365",-100,"A"],
+         ["Nov 2","Sold Dec 18 $355/$345",185,"B"]],
   plan:"Alert at $360. If Tesla breaks $355, roll out to January for a credit."},
  {sym:"TSLA",name:"Collar (crash insurance)",
-  legs:[{kind:"put",side:"long",strike:290,exp:"2027-09-17",qty:5,prem:22.10,label:"Protective puts"},
-        {kind:"call",side:"short",strike:450,exp:"2027-09-17",qty:1,prem:44.80,label:"Collar call"}],
+  legs:[{kind:"put",side:"long",strike:290,exp:"2027-09-17",qty:5,prem:22.10,label:"Protective puts",chain:"B"},
+        {kind:"call",side:"short",strike:450,exp:"2027-09-17",qty:1,prem:44.80,label:"Collar call",chain:"A"}],
   marks:[{v:267.90,t:"Puts pay below"}],
   stats:[["Puts cost",-11050],["Call credit",4480],["Net cost",-6570]],
   extra:"Protects 500 shares below $290 until Sep 17, 2027.",
-  steps:[["Nov 17","Sold Sep 2027 $450 call",4480],["Nov 17","Bought 5 Sep 2027 $290 puts",-11050]],
+  steps:[["Nov 17","Sold Sep 2027 $450 call",4480,"A"],["Nov 17","Bought 5 Sep 2027 $290 puts",-11050,"B"]],
   plan:"Roll the puts around May 2027. After a crash, consider selling $250 puts against them."},
  {sym:"SPCX",name:"Short puts + 200 shares",
-  legs:[{kind:"put",side:"short",strike:125,exp:"2026-12-04",qty:2,prem:2.50,label:"Short put"},
-        {kind:"put",side:"short",strike:145,exp:"2027-12-17",qty:2,prem:27.00,label:"Short put"}],
+  legs:[{kind:"put",side:"short",strike:125,exp:"2026-12-04",qty:2,prem:2.50,label:"Short put",chain:"B"},
+        {kind:"put",side:"short",strike:145,exp:"2027-12-17",qty:2,prem:27.00,label:"Short put",chain:"A"}],
   marks:[{v:122.50,t:"Cost if $125 assigned"},{v:118.00,t:"BE $145 puts"}],
-  stats:[["Open credit",5900],["Shares at Wealthsimple",200,"n#"],["Cash if all assigned",54000,"n"]],
+  stats:[["Open credit",5900],["Shares covered",200,"cov"],["Cash if all assigned",54000,"n"]],
   extra:"",
-  steps:[["Oct 28","Sold Dec 2027 $145 puts ×2",5400],["Nov 25","200 shares arrived",null],["Nov 27","Sold Dec 4 $125 puts ×2",500]],
+  steps:[["Oct 28","Sold Dec 2027 $145 puts ×2",5400,"A"],["Nov 27","Sold Dec 4 $125 puts ×2",500,"B"],["Nov 25","200 shares arrived",null]],
   plan:"The 200 shares are ready for covered calls. If the $125s are assigned, you'd hold 400 shares."}
 ];
 const nstrat=x=>({sym:String(x.sym||"TSLA").toUpperCase(),name:x.name||"Strategy",
-  legs:(x.legs||[]).map(l=>({kind:l.kind==="put"?"put":"call",side:l.side==="long"?"long":"short",strike:+l.strike,...(l.strike2?{strike2:+l.strike2}:{}),exp:l.exp,qty:+l.qty||1,prem:l.prem==null||l.prem===""?null:+l.prem,label:l.label||""})),
+  legs:(x.legs||[]).map(l=>({kind:l.kind==="put"?"put":"call",side:l.side==="long"?"long":"short",strike:+l.strike,...(l.strike2?{strike2:+l.strike2}:{}),exp:l.exp,qty:+l.qty||1,prem:l.prem==null||l.prem===""?null:+l.prem,label:l.label||"",...(l.chain?{chain:String(l.chain)}:{})})),
   marks:(x.marks||[]).map(m=>({v:+m.v,t:m.t||""})),stats:(x.stats||[]).map(a=>[a[0]||"",+a[1]||0,...(a[2]?[a[2]]:[])]),
-  extra:x.extra||"",steps:(x.steps||[]).map(a=>[a[0]||"",a[1]||"",a[2]==null||a[2]===""?null:+a[2]]),plan:x.plan||""});
+  extra:x.extra||"",steps:(x.steps||[]).map(a=>[a[0]||"",a[1]||"",a[2]==null||a[2]===""?null:+a[2],...(a[3]?[String(a[3])]:[])]),plan:x.plan||""});
 let strats=store.get("strats",null); strats=Array.isArray(strats)?strats.map(nstrat):DEFAULT_STRATS.map(nstrat);
 let stratsAsof=store.get("stratsAsof",DEFAULT_ASOF), stratsEdited=store.get("stratsEdited",""), editing=null, linkPos=true;
 $("json").value=pasteText();
@@ -517,7 +529,8 @@ function stratSVG(s,px){
   const lab=l=>`${l.strike2?l.strike+"/"+l.strike2:l.strike}${l.kind==="call"?"C":"P"} ×${l.qty} · ${dleft(l.exp)}d`;
   const lane=(items,txt)=>{const L=[],out={};[...items].sort((a,b)=>a.v-b.v).forEach(it=>{const x=X(it.v),hw=txt(it).length*3.3+9;let k=0;while(L[k]!=null&&x-hw<L[k]+6)k++;L[k]=x+hw;out[it.i]=k});return [out,L.length||1]};
   const calls=legs.map((l,i)=>({...l,i,v:l.strike})).filter(l=>l.kind==="call"), puts=legs.map((l,i)=>({...l,i,v:l.strike})).filter(l=>l.kind==="put");
-  const [cl,nc]=lane(calls,lab), [pl,np]=lane(puts,lab), mk=s.marks.map((m,i)=>({...m,i})), [ml,nm]=lane(mk,m=>m.t+" "+m.v.toFixed(2));
+  const labD=l=>lab(l)+(l.chain?"   ":"");
+  const [cl,nc]=lane(calls,labD), [pl,np]=lane(puts,labD), mk=s.marks.map((m,i)=>({...m,i})), [ml,nm]=lane(mk,m=>m.t+" "+m.v.toFixed(2));
   const AX=34+nc*22, PB=AX+28+np*22, H=PB+8+nm*20+6;
   let o=`<svg class="ladder" viewBox="0 0 ${w} ${H}" role="img" aria-label="${s.sym} ${s.name}">`;
   o+=`<line x1="${padL}" x2="${w-padR}" y1="${AX}" y2="${AX}" stroke="var(--line)" stroke-width="2"/>`;
@@ -528,16 +541,22 @@ function stratSVG(s,px){
   mk.forEach(m=>{const x=X(m.v),y=PB+16+ml[m.i]*20,tx=C(x,(m.t+" "+m.v.toFixed(2)).length*3.2+4);o+=`<line x1="${x}" x2="${x}" y1="${AX-10}" y2="${y-12}" stroke="var(--ink)" stroke-width="1.2" stroke-dasharray="3 3" opacity=".55"/><text x="${tx}" y="${y}" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--ink)">${m.t} ${m.v.toFixed(2)}</text>`});
   // legs
   [...calls,...puts].forEach(l=>{const up=l.kind==="call",col=up?"var(--call)":"var(--put)",x=X(l.strike),st=state(l,px),k=up?cl[l.i]:pl[l.i];
-    const ly=up?AX-24-k*22:AX+40+k*22, txt=lab(l), hw=txt.length*3.3+9;
+    const ly=up?AX-24-k*22:AX+40+k*22, txt=lab(l), hw=labD(l).length*3.3+9, dc=l.chain&&CHAIN_COL[l.chain];
     const ring=l.side==="long"?"var(--line)":st==="bad"?"var(--bad)":st==="warn"?"var(--warn)":st==="ok"?"var(--ok)":"var(--muted)";
     if(l.strike2){const x2=X(l.strike2);o+=`<line x1="${Math.min(x,x2)}" x2="${Math.max(x,x2)}" y1="${up?AX-8:AX+8}" y2="${up?AX-8:AX+8}" stroke="${col}" stroke-width="5" stroke-linecap="round" opacity=".35"/><path d="M${x2-5},${up?AX-8:AX+8} l5,-5 l5,5 l-5,5 z" fill="var(--surface)" stroke="${col}" stroke-width="1.5"/>`}
     if(l.side==="short") o+=up?`<path d="M${x-7},${AX-15} h14 l-7,10 z" fill="${col}"/>`:`<path d="M${x-7},${AX+15} h14 l-7,-10 z" fill="${col}"/>`;
     else o+=`<path d="M${x-6},${up?AX-10:AX+10} l6,-6 l6,6 l-6,6 z" fill="var(--surface)" stroke="${col}" stroke-width="2"/>`;
     o+=`<line x1="${x}" x2="${x}" y1="${up?ly+4:AX+16}" y2="${up?AX-15:ly-12}" stroke="${col}" opacity=".5"/>`;
-    const cx=C(x,hw); o+=`<rect x="${cx-hw}" y="${ly-12}" width="${2*hw}" height="17" rx="8" fill="var(--surface)" stroke="${ring}" stroke-width="${l.side==="long"?1:2}"/><text x="${cx}" y="${ly}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--ink)">${txt}</text>`});
+    const cx=C(x,hw); o+=`<rect x="${cx-hw}" y="${ly-12}" width="${2*hw}" height="17" rx="8" fill="var(--surface)" stroke="${ring}" stroke-width="${l.side==="long"?1:2}"/>${dc?`<circle cx="${cx-hw+10}" cy="${ly-3.5}" r="4" fill="${dc}"/>`:""}<text x="${cx+(dc?5:0)}" y="${ly}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--ink)">${txt}</text>`});
   if(px){const x=X(px);o+=`<line x1="${x}" x2="${x}" y1="4" y2="${H-4}" stroke="var(--price)" stroke-width="3" opacity=".9"/><rect x="${x-32}" y="0" width="64" height="16" rx="4" fill="var(--price)"/><text x="${x}" y="12" text-anchor="middle" font-size="10.5" font-weight="600" fill="#fff">${fmt(px)}</text>`}
   return o+`</svg>`;
 }
+const CHAIN_COL={A:"#2563EB",B:"#DB2777",C:"#0D9488",D:"#CA8A04",E:"#7C3AED",F:"#64748B",G:"#16A34A",H:"#DC2626"};
+const CHAINS=Object.keys(CHAIN_COL);
+const chainOpen=(s,c)=>s.legs.some(l=>l.chain===c&&dleft(l.exp)>=0);
+const dot=(s,c)=>c&&CHAIN_COL[c]?`<i class="cdot${chainOpen(s,c)?"":" closed"}" style="--c:${CHAIN_COL[c]}" title="Chain ${c}${chainOpen(s,c)?"":" (closed)"}"></i>`:"";
+// shares tied up by short calls that aren't spreads (each contract = 100 shares); uses the Positions list so the collar call counts too
+const coveredShares=sym=>positions.filter(p=>p.sym===sym&&p.kind==="call"&&p.side==="short"&&!p.strike2&&dleft(p.exp)>=0).reduce((t,p)=>t+100*p.qty,0);
 const esc=t=>String(t??"").replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
 const shortDate=iso=>{const [y,m,d]=iso.split("-").map(Number);return new Date(y,m-1,d).toLocaleDateString("en-US",{month:"short",day:"numeric"})};
 const isoToday=()=>{const n=new Date();return n.getFullYear()+"-"+String(n.getMonth()+1).padStart(2,"0")+"-"+String(n.getDate()).padStart(2,"0")};
@@ -546,24 +565,28 @@ function editHTML(s,i){
   const S=(p,v,opts)=>`<select data-p="${p}">${opts.map(([k,t])=>`<option value="${k}"${k===v?" selected":""}>${t}</option>`).join("")}</select>`;
   const X=(a,j,t)=>`<button class="x" data-act="${a}" data-j="${j}" title="${t}" aria-label="${t}">✕</button>`;
   const firstShort=s.legs.find(l=>l.side==="short");
+  const CS=(p,v)=>`<select data-p="${p}" title="Chain" style="border-left:6px solid ${CHAIN_COL[v]||"var(--line)"}"><option value="">–</option>${CHAINS.map(c=>`<option${c===v?" selected":""}>${c}</option>`).join("")}</select>`;
+  const used=[...new Set([...s.legs.map(l=>l.chain),...s.steps.map(a=>a[3])].filter(Boolean))], nextC=CHAINS.find(c=>!used.includes(c))||"A";
+  const lastC=[...s.steps].reverse().find(a=>a[3]); 
+  const CO=(id,v)=>`<select id="${id}"><option value="">–</option>${CHAINS.map(c=>`<option${c===v?" selected":""}>${c}</option>`).join("")}</select>`;
   return `<div class="sedit" data-i="${i}">
    <div class="row">${I("name",s.name,"text",230)} ${I("sym",s.sym,"text",70)}</div>
    <div><h4>Key numbers</h4>${s.stats.map((a,j)=>`<div class="row">${I(`stats.${j}.0`,a[0],"text",190)} ${I(`stats.${j}.1`,a[1],"number",100)} ${X("delStat",j,"Remove this number")}</div>`).join("")}
      <button class="btn ebtn" data-act="addStat">+ Number</button></div>
    <div><h4>Legs (open options)</h4>${s.legs.map((l,j)=>`<div class="row">${S(`legs.${j}.side`,l.side,[["short","Sold"],["long","Bought"]])}${S(`legs.${j}.kind`,l.kind,[["call","Call"],["put","Put"]])}
-       ${I(`legs.${j}.strike`,l.strike,"number",70)} / ${I(`legs.${j}.strike2`,l.strike2||"","number",70)} ${I(`legs.${j}.exp`,l.exp,"date")} ×${I(`legs.${j}.qty`,l.qty,"number",50)} @${I(`legs.${j}.prem`,l.prem??"","number",70)} ${X("delLeg",j,"Close this leg")}</div>`).join("")||'<p class="note">No open legs.</p>'}
+       ${I(`legs.${j}.strike`,l.strike,"number",70)} / ${I(`legs.${j}.strike2`,l.strike2||"","number",70)} ${I(`legs.${j}.exp`,l.exp,"date")} ×${I(`legs.${j}.qty`,l.qty,"number",50)} @${I(`legs.${j}.prem`,l.prem??"","number",70)} chain ${CS(`legs.${j}.chain`,l.chain)} ${X("delLeg",j,"Close this leg")}</div>`).join("")||'<p class="note">No open legs.</p>'}
      <div class="add"><label>Side<select id="nl_side"><option value="short">Sold</option><option value="long">Bought</option></select></label>
        <label>Type<select id="nl_kind"><option value="call">Call</option><option value="put">Put</option></select></label>
        <label>Strike<input id="nl_strike" type="number" step="any" style="width:70px"></label><label>Spread strike<input id="nl_strike2" type="number" step="any" style="width:70px"></label>
        <label>Expiry<input id="nl_exp" type="date"></label><label>Qty<input id="nl_qty" type="number" value="1" style="width:50px"></label>
-       <label>Premium/sh<input id="nl_prem" type="number" step="0.01" style="width:70px"></label><label>Label<input id="nl_label" type="text" style="width:110px" placeholder="Covered call"></label>
+       <label>Premium/sh<input id="nl_prem" type="number" step="0.01" style="width:70px"></label><label>Label<input id="nl_label" type="text" style="width:110px" placeholder="Covered call"></label><label>Chain${CO("nl_chain",nextC)}</label>
        <button class="btn" data-act="addLeg">+ Add leg</button></div>
      <label class="ck"><input type="checkbox" id="linkPos" ${linkPos?"checked":""}> Also add / remove the leg on the Positions screen</label></div>
    <div><h4>Break-even and cost lines</h4>${s.marks.map((m,j)=>`<div class="row">${I(`marks.${j}.t`,m.t,"text",190)} ${I(`marks.${j}.v`,m.v,"number",90)} ${X("delMark",j,"Remove this line")}</div>`).join("")}
      <button class="btn ebtn" data-act="addMark">+ Line</button></div>
-   <div><h4>Roll history</h4>${s.steps.map((a,j)=>`<div class="row">${I(`steps.${j}.0`,a[0],"text",64)} ${I(`steps.${j}.1`,a[1],"text",230)} ${I(`steps.${j}.2`,a[2]??"","number",80)} ${X("delStep",j,"Remove this step")}</div>`).join("")}
+   <div><h4>Roll history</h4>${s.steps.map((a,j)=>`<div class="row">${I(`steps.${j}.0`,a[0],"text",64)} ${I(`steps.${j}.1`,a[1],"text",230)} ${I(`steps.${j}.2`,a[2]??"","number",80)} ${CS(`steps.${j}.3`,a[3])} ${X("delStep",j,"Remove this step")}</div>`).join("")}
      <div class="add"><label>Date<input id="ns_date" type="date" value="${isoToday()}"></label><label>What happened<input id="ns_text" type="text" style="width:210px" placeholder="Rolled $410 → Jan 15 $420"></label>
-       <label>Paid (+) / cost (−) $<input id="ns_amt" type="number" step="any" style="width:80px" placeholder="+250"></label>
+       <label>Paid (+) / cost (−) $<input id="ns_amt" type="number" step="any" style="width:80px" placeholder="+250"></label><label>Chain${CO("ns_chain",lastC?lastC[3]:"")}</label>
        <label class="ck"><input type="checkbox" id="ns_be" ${s.marks.length?"checked":""}> Move break-even lines by it, over <input id="ns_sh" type="number" value="${100*(firstShort?firstShort.qty:1)}" style="width:62px"> shares</label>
        <button class="btn" data-act="addStep">+ Log it</button></div>
      <p class="note">A credit lowers the break-even lines, a debit raises them. Untick it for call credit spreads.</p></div>
@@ -572,6 +595,7 @@ function editHTML(s,i){
    <div class="done"><button class="btn primary" data-act="done">Done</button><button class="btn danger" data-act="delStrat">Delete this strategy</button></div>
   </div>`;
 }
+function chainGroups(s){const out=[],by={};s.steps.forEach(st=>{const c=st[3];if(c){if(!by[c]){by[c]={c,items:[]};out.push(by[c])}by[c].items.push(st)}else out.push({c:null,items:[st]})});return out}
 function renderStrategies(){
   const box=$("stratView"); if(!box) return;
   if(editing!=null&&box.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return; // don't wipe what you're typing
@@ -586,10 +610,11 @@ function renderStrategies(){
       <div class="shead">${LOGOS[s.sym]?`<img class="slogo" src="${LOGOS[s.sym]}" alt="">`:""}<div><div class="sname">${esc(s.name)}</div><div class="note">${esc(s.sym)} · ${px?fmt(px):"no price"}</div></div>
         <span class="pill ${worst}"><i></i>${worst==="bad"?"Needs attention":worst==="warn"?"Getting close":worst==="ok"?"All safe":"–"}</span>
         ${editing===i?"":`<button class="btn ebtn" data-act="edit">Edit</button>`}</div>
-      <div class="sstats">${s.stats.map(([l,v,f])=>`<div><span>${esc(l)}</span><b class="${cls(v,f)}">${money(v,f)}</b></div>`).join("")}</div>
+      <div class="sstats">${s.stats.map(([l,v,f])=>{if(f==="cov"){const c=coveredShares(s.sym),fr=v-c;return `<div><span>${esc(l)}</span><b>${c.toLocaleString("en-US")} <small>of ${v.toLocaleString("en-US")}</small></b><em class="${fr<0?"neg":""}">${fr<0?(-fr).toLocaleString("en-US")+" short of shares!":fr.toLocaleString("en-US")+" free"}</em></div>`}
+        return `<div><span>${esc(l)}</span><b class="${cls(v,f)}">${money(v,f)}</b></div>`}).join("")}</div>
       ${stratSVG(s,px)}
       ${s.extra?`<p class="note sx">${esc(s.extra)}</p>`:""}
-      ${s.steps.length?`<div class="steps">${s.steps.map(([d,t,a])=>`<div class="stp"><span class="sd">${esc(d)}</span><span class="st">${esc(t)}</span>${a==null?"":`<b class="${a<0?"neg":"pos"}">${money(a)}</b>`}</div>`).join('<span class="arr">→</span>')}</div>`:""}
+      ${s.steps.length?`<div class="steps">${chainGroups(s).map(g=>`<div class="chain">${g.items.map(([d,t,a,c])=>`<div class="stp"><span class="sd">${dot(s,c)}${esc(d)}</span><span class="st">${esc(t)}</span>${a==null?"":`<b class="${a<0?"neg":"pos"}">${money(a)}</b>`}</div>`).join('<span class="arr">→</span>')}</div>`).join('<span class="cdiv"></span>')}</div>`:""}
       ${s.plan?`<p class="plan"><b>Plan:</b> ${esc(s.plan)}</p>`:""}
       ${editing===i?editHTML(s,i):""}
     </article>`}).join("")}</div>`;
@@ -601,7 +626,9 @@ $("stratView").addEventListener("change",e=>{const el=e.target;
   if(el.id==="linkPos"){linkPos=el.checked;return}
   const p=el.dataset.p; if(!p) return; const i=+el.closest(".sedit").dataset.i, s=strats[i];
   let v=el.value; if(el.type==="number") v=v===""?null:+v; if(p==="sym") v=v.toUpperCase().trim();
-  if(/^legs\.\d+\.strike2$/.test(p)&&!v){delete s.legs[+p.split(".")[1]].strike2}else setPath(s,p,v);
+  if(/^legs\.\d+\.(strike2|chain)$/.test(p)&&!v){delete s.legs[+p.split(".")[1]][p.split(".")[2]]}
+  else if(/^steps\.\d+\.3$/.test(p)){const st=s.steps[+p.split(".")[1]]; if(v) st[3]=v; else st.length=3}
+  else setPath(s,p,v);
   if(/^stats\.\d+\.1$/.test(p)&&v==null) setPath(s,p,0);
   stratChanged(!/^(extra|plan|steps\.\d+\.[01]|stats\.\d+\.0|marks\.\d+\.t)$/.test(p));
 });
@@ -618,11 +645,11 @@ $("stratView").addEventListener("click",e=>{const b=e.target.closest("[data-act]
   if(act==="delStep"){s.steps.splice(j,1)}
   if(act==="delLeg"){const l=s.legs.splice(j,1)[0]; if(linkPos){const k=positions.findIndex(posMatch(s.sym,l)); if(k>=0) positions.splice(k,1)}}
   if(act==="addLeg"){if(!v("nl_strike")||!v("nl_exp")){$("nl_strike").focus();return}
-    const l=nstrat({legs:[{kind:v("nl_kind"),side:v("nl_side"),strike:v("nl_strike"),strike2:v("nl_strike2")||null,exp:v("nl_exp"),qty:v("nl_qty"),prem:v("nl_prem"),label:v("nl_label")}]}).legs[0];
+    const l=nstrat({legs:[{kind:v("nl_kind"),side:v("nl_side"),strike:v("nl_strike"),strike2:v("nl_strike2")||null,exp:v("nl_exp"),qty:v("nl_qty"),prem:v("nl_prem"),label:v("nl_label"),chain:v("nl_chain")}]}).legs[0];
     s.legs.push(l); if(linkPos&&!positions.some(posMatch(s.sym,l))) positions.push(norm({...l,sym:s.sym,label:l.label||s.name}))}
   if(act==="addStep"){const t=v("ns_text").trim(); if(!t){$("ns_text").focus();return}
     const amt=v("ns_amt")===""?null:+v("ns_amt"), sh=+v("ns_sh")||100;
-    s.steps.push([v("ns_date")?shortDate(v("ns_date")):shortDate(isoToday()),t,amt]);
+    const st=[v("ns_date")?shortDate(v("ns_date")):shortDate(isoToday()),t,amt]; if(v("ns_chain")) st.push(v("ns_chain")); s.steps.push(st);
     if(amt&&$("ns_be").checked) s.marks.forEach(m=>m.v=Math.round((m.v-amt/sh)*100)/100)}
   stratChanged(); if(act==="addLeg"||act==="delLeg") render();
 });
@@ -631,6 +658,11 @@ function applyView(){const st=view==="strategies";$("posView").hidden=st;$("stra
 $("vPos").onclick=()=>{view="positions";store.set("view",view);applyView()};
 $("vStrat").onclick=()=>{view="strategies";store.set("view",view);applyView()};
 const renderPositions=render; render=function(){if(view==="strategies") renderStrategies(); else renderPositions()};
+/* Safari can report the wrong width right after the Positions screen is shown again: redraw whenever the ladders' space really changes size */
+var drawnW=0;
+const redrawIfResized=()=>{const cw=$("stocks").clientWidth; if(view!=="strategies"&&cw>=50&&Math.abs(cw-drawnW)>4) renderPositions()};
+if(window.ResizeObserver) new ResizeObserver(()=>requestAnimationFrame(redrawIfResized)).observe($("stocks"));
+$("vPos").addEventListener("click",()=>{requestAnimationFrame(redrawIfResized);setTimeout(redrawIfResized,250)});
 applyView();
 
 save(false); render(); fetchQuotes(); schedule();
