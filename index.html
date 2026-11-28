@@ -92,6 +92,7 @@ body.compact #stocks{gap:10px!important}
 .cdiv{flex:none;width:2px;align-self:stretch;background:var(--line);margin:0 12px;border-radius:2px}
 .stp .rl{display:block;white-space:nowrap}
 .stp:has(.rl){max-width:none}
+.stp{max-width:none!important} .stp .st{white-space:nowrap}
 .stp.closed{background:rgba(125,135,150,.14);border-color:rgba(125,135,150,.35)}
 .stp.closed .st{color:var(--muted)}
 .sstats small{font-size:.7em;color:var(--muted);font-weight:500}
@@ -484,8 +485,8 @@ const DEFAULT_STRATS=[
   stats:[["Banked (closed calls)",123],["Open credit",6216],["Shares covered",1153,"cov"]],
   extra:"Shares covered counts your short Tesla calls that rely on shares (spreads don't), including the collar's $450 call. Each contract = 100 shares.",
   steps:[["Nov 11","Sold Dec 11 $395 calls ×2",3550,"A"],["Nov 16","Bought back Dec 11 $395 calls ×2 → Sold Feb 19 '27 $440 calls ×2",608,"A"],
-         ["Nov 11","Sold Dec 11 $400/$430 ×2",1614,"B"],["Nov 20","Bought back Dec 11 $400, sold $430 → Sold Dec 11 $380, bought $405",223,"B"],["Nov 23","Bought back Dec 11 $380, sold $405 → Sold Feb 19 '27 $390, bought $415",-98,"B"],
-         ["Nov 27","Bought back Dec 11 $400, sold $430 → Sold Dec 18 $410 call",442,"C"],
+         ["Nov 11","Sold Dec 11 $400/$430 call spreads ×2",1614,"B"],["Nov 20","Closed Dec 11 $400/$430 call spread → Sold Dec 11 $380/$405 call spread",223,"B"],["Nov 23","Closed Dec 11 $380/$405 call spread → Sold Feb 19 '27 $390/$415 call spread",-98,"B"],
+         ["Nov 27","Closed Dec 11 $400/$430 call spread → Sold Dec 18 $410 call",442,"C"],
          ["Nov 27","953 shares arrived",null]],
   plan:"The shares have landed: sell the Feb $415 so the $390 becomes a plain covered call. Watch the Dec 18 $410."},
  {sym:"TSLA",name:"Put credit spreads",
@@ -494,8 +495,8 @@ const DEFAULT_STRATS=[
   marks:[{v:371.85,t:"BE $380/$365"},{v:353.15,t:"BE $355/$345"}],
   stats:[["Banked (closed rolls)",-889],["Open credit",1000],["Max loss left",-1500]],
   extra:"",
-  steps:[["Oct 26","Sold Nov 9 $380/$365",335,"A"],["Nov 6","Bought back Nov 9 $380, sold $365 → Sold Nov 27 $380, bought $365",-309,"A"],["Nov 20","Bought back Nov 27 $380, sold $365 → Sold Dec 18 $380, bought $365",-100,"A"],
-         ["Nov 2","Sold Dec 18 $355/$345",185,"B"]],
+  steps:[["Oct 26","Sold Nov 9 $380/$365 put spread",335,"A"],["Nov 6","Closed Nov 9 $380/$365 put spread → Sold Nov 27 $380/$365 put spread",-309,"A"],["Nov 20","Closed Nov 27 $380/$365 put spread → Sold Dec 18 $380/$365 put spread",-100,"A"],
+         ["Nov 2","Sold Dec 18 $355/$345 put spread",185,"B"]],
   plan:"Alert at $360. If Tesla breaks $355, roll out to January for a credit."},
  {sym:"TSLA",name:"Collar (crash insurance)",
   legs:[{kind:"put",side:"long",strike:290,exp:"2027-09-17",qty:5,prem:22.10,label:"Protective puts",chain:"B"},
@@ -595,7 +596,7 @@ function editHTML(s,i){
        <label>Paid (+) / cost (−) $<input id="ns_amt" type="number" step="any" style="width:80px" placeholder="+250"></label><label>Chain${CO("ns_chain",lastC?lastC[3]:"")}</label>
        <label class="ck"><input type="checkbox" id="ns_be" ${s.marks.length?"checked":""}> Move break-even lines by it, over <input id="ns_sh" type="number" value="${100*(firstShort?firstShort.qty:1)}" style="width:62px"> shares</label>
        <button class="btn" data-act="addStep">+ Log it</button></div>
-     <p class="note">For a roll, write what you closed, then →, then what you opened, e.g. "Bought back Dec 18 $410 call → Sold Jan 15 '27 $420 call". Each side shows on its own line. A credit lowers the break-even lines, a debit raises them. Untick it for call credit spreads.</p></div>
+     <p class="note">For a roll, write what you closed, then →, then what you opened, e.g. "Bought back Dec 18 $410 call → Sold Jan 15 '27 $420 call". Each side shows on its own line. For spreads, write the sold strike first: "Closed Dec 11 $380/$405 call spread → Sold Feb 19 '27 $390/$415 call spread". A credit lowers the break-even lines, a debit raises them. Untick it for call credit spreads.</p></div>
    <div><h4>Note</h4><textarea data-p="extra">${esc(s.extra)}</textarea></div>
    <div><h4>Plan</h4><textarea data-p="plan">${esc(s.plan)}</textarea></div>
    <div class="done"><button class="btn primary" data-act="done">Done</button><button class="btn danger" data-act="delStrat">Delete this strategy</button></div>
