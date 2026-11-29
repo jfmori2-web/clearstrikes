@@ -127,6 +127,27 @@ h1:has(.privbtn){display:flex;align-items:center;flex-wrap:nowrap}
 body.private{overflow:hidden}
 #privacy.nope .pimg{animation:nope .4s}
 @keyframes nope{20%,60%{transform:translateX(-10px)}40%,80%{transform:translateX(10px)}}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:18px}
+.rcard{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;overflow-x:auto}
+.rcard h3{margin:0 0 10px;font-family:var(--display);font-size:1.25rem;letter-spacing:.02em}
+.rtop{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}
+.rbig{display:flex;flex-direction:column;gap:3px}
+.rbig span{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.rbig b{font-family:var(--display);font-size:2rem;line-height:1.1}
+.rbig em{font-style:normal;font-size:.78rem;color:var(--muted)}
+.rbig input{font-family:var(--display);font-size:1.5rem;width:100%;max-width:190px;padding:4px 8px}
+.rbig.cov{border-radius:10px;padding:8px 12px}
+.rbig.cov.ok{background:var(--ok-soft)} .rbig.cov.warn{background:var(--warn-soft)} .rbig.cov.bad{background:var(--bad-soft)}
+.rbig.cov.ok b{color:var(--ok)} .rbig.cov.warn b{color:var(--warn)} .rbig.cov.bad b{color:var(--bad)}
+.rt{width:100%;border-collapse:collapse;font-size:.85rem}
+.rt th{text-align:left;font-size:.68rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}
+.rt td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;font-family:var(--mono);font-size:.8rem}
+.rt td:first-child{font-family:var(--body);font-size:.85rem}
+.rbars{display:flex;flex-direction:column;gap:7px}
+.rbar{display:grid;grid-template-columns:64px 1fr 96px;align-items:center;gap:10px;font-size:.85rem}
+.rbar i{display:block;height:14px;border-radius:4px;background:var(--put)}
+.rbar b{font-family:var(--mono);font-size:.8rem;text-align:right}
+.covpill{cursor:pointer;font:inherit;border:0}
 .sbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
 .ebtn{margin-left:8px;padding:4px 10px;font-size:.8rem}
 .sedit{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:12px;font-size:.82rem}
@@ -200,7 +221,7 @@ textarea{width:100%;min-height:120px;font-family:var(--mono);font-size:.78rem;ba
           <option value="9999">All</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option><option value="180">6 months</option>
         </select></label>
       <label class="chk"><input type="checkbox" id="sound"> Beep when something turns red</label>
-      <div class="seg" role="group" aria-label="Screen"><button class="btn" id="vPos" aria-pressed="true">Positions</button><button class="btn" id="vStrat" aria-pressed="false">Strategies</button></div>
+      <div class="seg" role="group" aria-label="Screen"><button class="btn" id="vPos" aria-pressed="true">Positions</button><button class="btn" id="vStrat" aria-pressed="false">Strategies</button><button class="btn" id="vRisk" aria-pressed="false">Risk</button></div>
       <button class="btn" id="compactBtn" aria-pressed="false">Compact view</button>
       <button class="btn primary" id="refresh">Refresh now</button>
     </div>
@@ -237,6 +258,7 @@ textarea{width:100%;min-height:120px;font-family:var(--mono);font-size:.78rem;ba
   </details>
   </div>
   <div id="stratView" hidden></div>
+  <div id="riskView" hidden></div>
 
   <details class="panel" id="settingsPanel">
     <summary>Settings and Sunday update</summary>
@@ -303,12 +325,12 @@ const $=id=>document.getElementById(id);
 $("key").value=key; $("every").value=every; $("horizon").value=horizon; $("sound").checked=sound;
 const SYNC_URL="https://jmoney-sync.jfmori.workers.dev/";
 let pass=store.get("pass",""), pushing=false; $("pass").value=pass;
-let earnManual=store.get("earnManual",{}), earnCache=store.get("earnCache",{}); // typed-in dates are synced; Finnhub dates are cached per device, once a day
+let riskCash=store.get("riskCash",null), earnManual=store.get("earnManual",{}), earnCache=store.get("earnCache",{}); // typed-in dates are synced; Finnhub dates are cached per device, once a day
 const sig=p=>[p.sym,p.kind,p.side,p.strike,p.strike2||"",p.exp].join("|");
 const posList=()=>positions.map(({id,show,...r})=>r);
 const STRAT_TAG="_strategies";
-const cloudList=()=>[...posList(),{sym:STRAT_TAG,asof:stratsAsof,edited:stratsEdited,list:strats,earn:earnManual}];
-const pasteText=()=>JSON.stringify({asof:stratsAsof,positions:posList(),strategies:strats,earnings:earnManual},null,1);
+const cloudList=()=>[...posList(),{sym:STRAT_TAG,asof:stratsAsof,edited:stratsEdited,list:strats,earn:earnManual,cash:riskCash}];
+const pasteText=()=>JSON.stringify({asof:stratsAsof,positions:posList(),strategies:strats,earnings:earnManual,cash:riskCash},null,1);
 const tnow=()=>new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
 function syncMsg(t,bad){$("sync").textContent="Sync: "+t;$("sync").className="status"+(bad?" err":"")}
 async function pushCloud(){
@@ -331,13 +353,14 @@ async function pullCloud(){
     let changed=false;
     if(JSON.stringify(next.map(({id,show,...r})=>r))!==JSON.stringify(posList())){positions=next; changed=true}
     if(sEl&&Array.isArray(sEl.list)){const nl=sEl.list.map(nstrat); if(JSON.stringify(nl)!==JSON.stringify(strats)||sEl.asof!==stratsAsof){strats=nl;stratsAsof=sEl.asof||stratsAsof;stratsEdited=sEl.edited||"";changed=true}
-      const ne=sEl.earn&&typeof sEl.earn==="object"?sEl.earn:{}; if(JSON.stringify(ne)!==JSON.stringify(earnManual)){earnManual=ne;changed=true}}
+      const ne=sEl.earn&&typeof sEl.earn==="object"?sEl.earn:{}; if(JSON.stringify(ne)!==JSON.stringify(earnManual)){earnManual=ne;changed=true}
+      if(sEl.cash!==undefined&&sEl.cash!==riskCash){riskCash=sEl.cash;changed=true}}
     else if(pass){changed=false; save(false); render(); await pushCloud(); syncMsg("strategies uploaded ✓ "+tnow()); return}
     if(changed){save(false); render()}
     syncMsg("up to date ✓ "+tnow());
   }catch(e){syncMsg("couldn't reach the online list, using this device's copy",true)}
 }
-const save=(push=true)=>{store.set("positions",positions);store.set("earnManual",earnManual);store.set("strats",strats);store.set("stratsAsof",stratsAsof);store.set("stratsEdited",stratsEdited);$("json").value=pasteText();if(push) pushCloud()};
+const save=(push=true)=>{store.set("positions",positions);store.set("earnManual",earnManual);store.set("riskCash",riskCash);store.set("strats",strats);store.set("stratsAsof",stratsAsof);store.set("stratsEdited",stratsEdited);$("json").value=pasteText();if(push) pushCloud()};
 
 /* ---------- math ---------- */
 const today=()=>{const n=new Date();return new Date(n.getFullYear(),n.getMonth(),n.getDate())};
@@ -472,7 +495,7 @@ function render(){
       ${ladderSVG(sym,list,px,W)}
       <div class="tbl"><table><thead><tr><th>Show</th><th>Position</th><th>Type</th><th style="text-align:right">Strike</th><th style="text-align:right">Qty</th><th>Expiry</th><th style="text-align:right">Left</th><th style="text-align:right">Premium</th><th style="text-align:right" title="Stock price at expiry where this position stops making money (sold) or starts making money (bought)">Break-even</th><th style="text-align:right">Distance</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
     </section>`}).join("");
-  $("summary").innerHTML=`<span class="pill bad"><i></i>${counts.bad} need attention</span><span class="pill warn"><i></i>${counts.warn} within 5%</span><span class="pill ok"><i></i>${counts.ok} safe</span>`;
+  $("summary").innerHTML=`<span class="pill bad"><i></i>${counts.bad} need attention</span><span class="pill warn"><i></i>${counts.warn} within 5%</span><span class="pill ok"><i></i>${counts.ok} safe</span>${covPill()}`;
   document.title=(counts.bad?"🔴 ":counts.warn?"🟡 ":"🟢 ")+"JMONEY Investment";
   const fresh=[...redNow].filter(id=>!lastRed.has(id)); if(fresh.length&&sound) beep(); lastRed=redNow;
 }
@@ -501,8 +524,8 @@ $("addForm").addEventListener("submit",e=>{e.preventDefault();
   positions.push(norm({sym:$("fSym").value,kind:$("fKind").value,side:$("fSide").value,strike:$("fStrike").value,strike2:$("fStrike2").value||null,exp:$("fExp").value,qty:$("fQty").value,prem:$("fPrem").value,label:$("fLabel").value}));
   save();e.target.reset();$("fQty").value=1;fetchQuotes()});
 $("loadJson").onclick=()=>{try{const d=JSON.parse($("json").value);let msg;
-  if(Array.isArray(d)){const sEl=d.find(x=>x&&x.sym===STRAT_TAG);positions=d.filter(x=>x&&x.sym!==STRAT_TAG).map(norm);if(sEl){strats=sEl.list.map(nstrat);stratsAsof=sEl.asof||stratsAsof;stratsEdited="";if(sEl.earn)earnManual=sEl.earn}msg="Loaded "+positions.length+" positions"+(sEl?" and "+strats.length+" strategies.":". Strategies unchanged.")}
-  else if(d&&Array.isArray(d.positions)){positions=d.positions.map(norm);if(Array.isArray(d.strategies)){strats=d.strategies.map(nstrat);stratsAsof=d.asof||stratsAsof;stratsEdited=""}if(d.earnings&&typeof d.earnings==="object")earnManual=d.earnings;msg="Loaded "+positions.length+" positions and "+strats.length+" strategies."}
+  if(Array.isArray(d)){const sEl=d.find(x=>x&&x.sym===STRAT_TAG);positions=d.filter(x=>x&&x.sym!==STRAT_TAG).map(norm);if(sEl){strats=sEl.list.map(nstrat);stratsAsof=sEl.asof||stratsAsof;stratsEdited="";if(sEl.earn)earnManual=sEl.earn;if(sEl.cash!==undefined)riskCash=sEl.cash}msg="Loaded "+positions.length+" positions"+(sEl?" and "+strats.length+" strategies.":". Strategies unchanged.")}
+  else if(d&&Array.isArray(d.positions)){positions=d.positions.map(norm);if(Array.isArray(d.strategies)){strats=d.strategies.map(nstrat);stratsAsof=d.asof||stratsAsof;stratsEdited=""}if(d.earnings&&typeof d.earnings==="object")earnManual=d.earnings;if(d.cash!==undefined)riskCash=d.cash;msg="Loaded "+positions.length+" positions and "+strats.length+" strategies."}
   else throw 0;
   save();$("jsonMsg").textContent=msg;showChecklist();fetchQuotes()}catch(x){$("jsonMsg").textContent="That text isn't a valid list. Nothing changed."}};
 $("copyJson").onclick=async()=>{try{await navigator.clipboard.writeText($("json").value);$("jsonMsg").textContent="Copied."}catch(x){$("json").select();$("jsonMsg").textContent="Selected. Press Cmd+C to copy."}};
@@ -746,14 +769,69 @@ $("stratView").addEventListener("click",e=>{const b=e.target.closest("[data-act]
     if(amt&&$("ns_be").checked) s.marks.forEach(m=>m.v=Math.round((m.v-amt/sh)*100)/100)}
   stratChanged(); if(act==="addLeg"||act==="delLeg") render();
 });
+/* ---------- RISK tab: what the open positions could ask of you, in USD ---------- */
+const rusd=v=>(v<0?"−":"")+"$"+Math.round(Math.abs(v)).toLocaleString("en-US");
+function riskData(){
+  const open=positions.filter(p=>dleft(p.exp)>=0);
+  const puts=open.filter(p=>p.kind==="put"&&p.side==="short"&&!p.strike2).map(p=>{const px=priceOf(p.sym), cash=p.strike*100*p.qty, prem=(p.prem||0)*100*p.qty;
+    return {p,px,cash,prem,net:cash-prem,itm:px&&px<p.strike?(p.strike-px)*100*p.qty:0}});
+  const spreads=open.filter(p=>p.side==="short"&&p.strike2).map(p=>{const w=Math.abs(p.strike-p.strike2), loss=(w-(p.prem||0))*100*p.qty; return {p,w,loss}});
+  const owned={}; strats.forEach(s=>s.stats.forEach(a=>{if(a[2]==="cov") owned[s.sym]=Math.max(owned[s.sym]||0,a[1])}));
+  const calls={}; open.filter(p=>p.kind==="call"&&p.side==="short"&&!p.strike2).forEach(p=>calls[p.sym]=(calls[p.sym]||0)+100*p.qty);
+  const leaps={}; open.filter(p=>p.kind==="call"&&p.side==="long"&&!p.strike2).forEach(p=>leaps[p.sym]=(leaps[p.sym]||0)+100*p.qty); // a long call (like the PMCC LEAP) covers 100 shares' worth of short calls
+  const cover=[...new Set([...Object.keys(owned),...Object.keys(calls),...Object.keys(leaps)])].map(sym=>({sym,owned:owned[sym]||0,leap:leaps[sym]||0,used:calls[sym]||0}));
+  const prot=open.filter(p=>p.kind==="put"&&p.side==="long"&&!p.strike2).map(p=>({p,shares:100*p.qty,be:p.strike-(p.prem||0)}));
+  const assign=puts.reduce((t,x)=>t+x.cash,0), spreadLoss=spreads.reduce((t,x)=>t+x.loss,0), worst=assign+spreadLoss;
+  const months={}; puts.forEach(x=>{const m=x.p.exp.slice(0,7);months[m]=(months[m]||0)+x.cash}); spreads.forEach(x=>{const m=x.p.exp.slice(0,7);months[m]=(months[m]||0)+x.loss});
+  return {puts,spreads,cover,prot,assign,spreadLoss,worst,months,cov:riskCash&&worst?riskCash/worst:null};
+}
+const covCls=c=>c==null?"neutral":c>=1?"ok":c>=.5?"warn":"bad";
+function covPill(){const r=riskData(); return `<button type="button" class="pill ${covCls(r.cov)} covpill" onclick="document.getElementById('vRisk').click()" title="Your cash ÷ what all short puts and spreads could cost at worst">${r.cov==null?"Coverage: add your cash":"Coverage "+Math.round(r.cov*100)+"%"}</button>`}
+function renderRisk(){
+  const box=$("riskView"); if(box.contains(document.activeElement)&&document.activeElement.id==="riskCash") return;
+  const r=riskData(), monthName=m=>{const [y,mo]=m.split("-").map(Number);return new Date(y,mo-1,1).toLocaleDateString("en-US",{month:"short"})+(y!==new Date().getFullYear()?" '"+String(y).slice(2):"")};
+  const L=p=>`<b>${p.sym}</b> −${p.qty} $${p.strike}${p.strike2?"/$"+p.strike2:""} ${p.kind} <span class="note">${shortDate(p.exp)}${p.exp.slice(0,4)!==String(new Date().getFullYear())?" '"+p.exp.slice(2,4):""}</span>`;
+  const ms=Object.keys(r.months).sort(), mmax=Math.max(1,...Object.values(r.months));
+  box.innerHTML=`<div class="rgrid">
+   <section class="rcard rtop">
+     <div class="rbig"><span>Cash if every short put is assigned</span><b>${rusd(r.assign)}</b><em>${r.puts.length} put position${r.puts.length===1?"":"s"}</em></div>
+     <div class="rbig"><span>Spreads: max loss left</span><b class="neg">${rusd(r.spreadLoss)}</b><em>${r.spreads.length} spread${r.spreads.length===1?"":"s"}</em></div>
+     <div class="rbig"><span>Worst case, all at once</span><b>${rusd(r.worst)}</b><em>assignments + spread losses</em></div>
+     <div class="rbig"><span>Your cash / buying power (US$)</span><input id="riskCash" type="number" step="100" inputmode="decimal" placeholder="type it in" value="${riskCash??""}"><em>synced to your devices</em></div>
+     <div class="rbig cov ${covCls(r.cov)}"><span>Coverage</span><b>${r.cov==null?"–":Math.round(r.cov*100)+"%"}</b><em>${r.cov==null?"add your cash to see it":r.cov>=1?"you could cover the worst case":rusd(r.worst-riskCash)+" short in the worst case"}</em></div>
+   </section>
+   <section class="rcard"><h3>Short puts: cash if assigned</h3>
+     <table class="rt"><thead><tr><th>Position</th><th>Cash needed</th><th>Premium kept</th><th>Net cost</th><th>In the money</th></tr></thead><tbody>
+     ${r.puts.map(x=>`<tr><td>${L(x.p)}</td><td>${rusd(x.cash)}</td><td class="pos">${rusd(x.prem)}</td><td>${rusd(x.net)}</td><td>${x.itm?`<span class="neg">${rusd(x.itm)}</span>`:'<span class="note">no</span>'}</td></tr>`).join("")||'<tr><td colspan="5" class="note">No short puts open.</td></tr>'}
+     </tbody></table>
+     <p class="note">"In the money" is how much the shares would be worth less than you'd pay, at today's price, before the premium you kept.</p></section>
+   <section class="rcard"><h3>Spreads: max loss</h3>
+     <table class="rt"><thead><tr><th>Position</th><th>Width</th><th>Credit</th><th>Max loss</th></tr></thead><tbody>
+     ${r.spreads.map(x=>`<tr><td>${L(x.p)}</td><td>$${x.w}</td><td class="pos">${rusd((x.p.prem||0)*100*x.p.qty)}</td><td class="neg">${rusd(x.loss)}</td></tr>`).join("")||'<tr><td colspan="4" class="note">No spreads open.</td></tr>'}
+     </tbody></table></section>
+   <section class="rcard"><h3>When the cash could be needed</h3>
+     <div class="rbars">${ms.map(m=>`<div class="rbar"><span>${monthName(m)}</span><i style="width:${Math.max(2,r.months[m]/mmax*100)}%"></i><b>${rusd(r.months[m])}</b></div>`).join("")||'<p class="note">Nothing open.</p>'}</div>
+     <p class="note">Assignment cash and spread max losses, by expiry month.</p></section>
+   <section class="rcard"><h3>Covered calls and protection</h3>
+     <table class="rt"><thead><tr><th>Stock</th><th>Shares</th><th>Long calls</th><th>Short calls</th><th>Free</th></tr></thead><tbody>
+     ${r.cover.map(c=>{const fr=c.owned+c.leap-c.used;return `<tr><td><b>${c.sym}</b></td><td>${c.owned.toLocaleString("en-US")}</td><td>${c.leap?c.leap/100+" (="+c.leap.toLocaleString("en-US")+")":"–"}</td><td>${c.used.toLocaleString("en-US")}</td><td class="${fr<0?"neg":""}">${fr<0?(-fr).toLocaleString("en-US")+" uncovered!":fr.toLocaleString("en-US")}</td></tr>`}).join("")}
+     </tbody></table>
+     ${r.prot.map(x=>`<p><b>${x.p.sym}</b> ${x.p.qty} × $${x.p.strike} puts protect <b>${x.shares.toLocaleString("en-US")} shares</b> until ${shortDate(x.p.exp)}${x.p.exp.slice(0,4)!==String(new Date().getFullYear())?" '"+x.p.exp.slice(2,4):""} · break-even $${x.be.toFixed(2)}</p>`).join("")}
+     <p class="note">Shares come from the share totals on your strategy cards. A long call (like your Nvidia LEAP) covers one short call. Spreads don't use any.</p></section>
+  </div>`;
+  $("riskCash").onchange=e=>{const v=e.target.value===""?null:+e.target.value; riskCash=v; save(); e.target.blur(); renderRisk()};
+}
 let view=store.get("view","positions");
-function applyView(){const st=view==="strategies";$("posView").hidden=st;$("stratView").hidden=!st;$("vPos").setAttribute("aria-pressed",!st);$("vStrat").setAttribute("aria-pressed",st);if(st)renderStrategies();else renderPositions()}
+function applyView(){$("posView").hidden=view!=="positions";$("stratView").hidden=view!=="strategies";$("riskView").hidden=view!=="risk";
+  $("vPos").setAttribute("aria-pressed",view==="positions");$("vStrat").setAttribute("aria-pressed",view==="strategies");$("vRisk").setAttribute("aria-pressed",view==="risk");
+  if(view==="strategies")renderStrategies();else if(view==="risk")renderRisk();else renderPositions()}
 $("vPos").onclick=()=>{view="positions";store.set("view",view);applyView()};
 $("vStrat").onclick=()=>{view="strategies";store.set("view",view);applyView()};
-const renderPositions=render; render=function(){if(view==="strategies") renderStrategies(); else renderPositions()};
+$("vRisk").onclick=()=>{view="risk";store.set("view",view);applyView()};
+const renderPositions=render; render=function(){if(view==="strategies") renderStrategies(); else if(view==="risk") renderRisk(); else renderPositions()};
 /* Safari can report the wrong width right after the Positions screen is shown again: redraw whenever the ladders' space really changes size */
 var drawnW=0;
-const redrawIfResized=()=>{const cw=$("stocks").clientWidth; if(view!=="strategies"&&cw>=50&&Math.abs(cw-drawnW)>4) renderPositions()};
+const redrawIfResized=()=>{const cw=$("stocks").clientWidth; if(view==="positions"&&cw>=50&&Math.abs(cw-drawnW)>4) renderPositions()};
 if(window.ResizeObserver) new ResizeObserver(()=>requestAnimationFrame(redrawIfResized)).observe($("stocks"));
 $("vPos").addEventListener("click",()=>{requestAnimationFrame(redrawIfResized);setTimeout(redrawIfResized,250)});
 applyView();
