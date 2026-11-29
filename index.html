@@ -18,7 +18,7 @@
 :root{
   --bg:#F3F5F8; --surface:#FFFFFF; --ink:#141A23; --muted:#5D6878; --line:#D9DFE8;
   --call:#2563EB; --call-soft:#E3ECFE; --put:#9333EA; --put-soft:#F1E6FD;
-  --price:#E0661B; --ok:#16A34A; --ok-soft:#DCFCE7; --warn:#CA8A04; --warn-soft:#FEF3C7; --bad:#DC2626; --bad-soft:#FEE2E2;
+  --price:#E0661B; --ok:#16A34A; --ok-soft:#DCFCE7; --warn:#CA8A04; --warn-soft:#FEF3C7; --bad:#DC2626; --bad-soft:#FEE2E2; --band-warn:#FEF3C7; --band-bad:#FEE2E2; --band-edge:.35;
   --display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
   --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
@@ -28,11 +28,11 @@
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#0F131A; --surface:#171D27; --ink:#E8EDF4; --muted:#93A0B3; --line:#2A3342;
   --call:#6E9BFF; --call-soft:#1B2A4A; --put:#C28BFF; --put-soft:#2F2147;
-  --price:#FF8A3D; --ok:#4ADE80; --ok-soft:#123222; --warn:#FACC15; --warn-soft:#3A3010; --bad:#F87171; --bad-soft:#3D1717; color-scheme:dark}}
+  --price:#FF8A3D; --ok:#4ADE80; --ok-soft:#123222; --warn:#FACC15; --warn-soft:#3A3010; --bad:#F87171; --bad-soft:#3D1717; --band-warn:rgba(250,204,21,.13); --band-bad:rgba(248,113,113,.22); --band-edge:.4; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0F131A; --surface:#171D27; --ink:#E8EDF4; --muted:#93A0B3; --line:#2A3342;
   --call:#6E9BFF; --call-soft:#1B2A4A; --put:#C28BFF; --put-soft:#2F2147;
-  --price:#FF8A3D; --ok:#4ADE80; --ok-soft:#123222; --warn:#FACC15; --warn-soft:#3A3010; --bad:#F87171; --bad-soft:#3D1717; color-scheme:dark}
+  --price:#FF8A3D; --ok:#4ADE80; --ok-soft:#123222; --warn:#FACC15; --warn-soft:#3A3010; --bad:#F87171; --bad-soft:#3D1717; --band-warn:rgba(250,204,21,.13); --band-bad:rgba(248,113,113,.22); --band-edge:.4; color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.45}
@@ -117,6 +117,10 @@ button.stp.unfold{align-self:stretch;justify-content:center;font-size:1.1rem;pad
 .clist ul{margin:0;padding-left:18px} .clist li{margin:4px 0}
 .clist .pill{margin-left:6px;font-size:.72rem}
 h1:has(.privbtn){display:flex;align-items:center;flex-wrap:nowrap}
+/* bands: faded fills in light mode, coloured axis line in dark mode */
+.bandline{display:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .bandline{display:inline} :root:not([data-theme="light"]) .bandfill{display:none}}
+:root[data-theme="dark"] .bandline{display:inline} :root[data-theme="dark"] .bandfill{display:none}
 .privbtn{background:none;border:1px solid var(--line);border-radius:999px;color:var(--muted);width:32px;height:32px;display:inline-grid;place-items:center;cursor:pointer;margin-left:10px;vertical-align:middle;padding:0}
 #themeBtn .sun{display:none} html.isdark #themeBtn .sun{display:block} html.isdark #themeBtn .moon{display:none}
 .privbtn:hover{color:var(--ink);border-color:var(--muted)}
@@ -436,9 +440,9 @@ function ladderSVG(sym,list,px,w){
   AX=Math.max(96,66+(maxC-1)*22+8); H=AX+40+(maxP-1)*22+18;
   let s=`<svg class="ladder" viewBox="0 0 ${w} ${H}" role="img" aria-label="${sym} price ladder">`;
   // zones around price: 2% and 5%
-  if(px){[[5,"var(--warn-soft)"],[2,"var(--bad-soft)"]].forEach(([p,c])=>{const a=X(px*(1-p/100)),b=X(px*(1+p/100));s+=`<rect x="${Math.max(padL,a)}" y="24" width="${Math.min(w-padR,b)-Math.max(padL,a)}" height="${H-30}" fill="${c}" opacity=".85"/>`})}
+  if(px) s+=bandsSVG(X,px,padL,w-padR,24,H-6);
   // axis + ticks
-  s+=`<line x1="${padL}" x2="${w-padR}" y1="${AX}" y2="${AX}" stroke="var(--line)" stroke-width="2"/>`;
+  s+=`<line x1="${padL}" x2="${w-padR}" y1="${AX}" y2="${AX}" stroke="var(--line)" stroke-width="2"/>`; if(px) s+=bandLineSVG(X,px,padL,w-padR,AX);
   const step=[1,2,5,10,20,25,50,100].find(k=>(hi-lo)/k<=Math.max(4,Math.floor(w/90)))||100;
   for(let v=Math.ceil(lo/step)*step; v<=hi; v+=step){const x=X(v);s+=`<line x1="${x}" x2="${x}" y1="${AX-4}" y2="${AX+4}" stroke="var(--line)"/><text x="${x}" y="${AX+16}" text-anchor="middle" font-size="10" fill="var(--muted)">${v}</text>`}
   // markers, stacked in lanes to avoid overlap
@@ -621,6 +625,25 @@ const nstrat=x=>({sym:String(x.sym||"TSLA").toUpperCase(),name:x.name||"Strategy
 let strats=store.get("strats",null); strats=Array.isArray(strats)?strats.map(nstrat):DEFAULT_STRATS.map(nstrat);
 let stratsAsof=store.get("stratsAsof",DEFAULT_ASOF), stratsEdited=store.get("stratsEdited",""), editing=null, linkPos=true;
 $("json").value=pasteText();
+/* the 5% (yellow) and 2% (red) bands around the price: side by side, never stacked, fading out above and below the axis */
+let bandN=0;
+function bandsSVG(X,px,L,R,y1,y2){
+  const n=++bandN, W="bw"+n, B="bb"+n; // each ladder gets its own gradient names (a hidden screen's copies don't render)
+  const x=v=>Math.min(R,Math.max(L,X(v))), r5a=x(px*.95),r2a=x(px*.98),r2b=x(px*1.02),r5b=x(px*1.05);
+  const g=(id,c)=>`<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${c};stop-opacity:.15"/><stop offset=".55" style="stop-color:${c};stop-opacity:1"/><stop offset="1" style="stop-color:${c};stop-opacity:.15"/></linearGradient>`;
+  const rect=(a,b,f)=>b>a?`<rect x="${a}" y="${y1}" width="${b-a}" height="${y2-y1}" fill="url(#${f})"/>`:"";
+  const edge=(v,xx,c)=>v===xx?`<line x1="${xx}" x2="${xx}" y1="${y1}" y2="${y2}" stroke="${c}" stroke-opacity="var(--band-edge)" stroke-dasharray="3 4"/>`:"";
+  return `<g class="bandfill"><defs>${g(W,"var(--band-warn)")}${g(B,"var(--band-bad)")}</defs>`+rect(r5a,r2a,W)+rect(r2b,r5b,W)+rect(r2a,r2b,B)
+    +edge(X(px*.95),r5a,"var(--warn)")+edge(X(px*1.05),r5b,"var(--warn)")+edge(X(px*.98),r2a,"var(--bad)")+edge(X(px*1.02),r2b,"var(--bad)")+`</g>`;
+}
+/* dark mode version: no fill, the axis itself turns red within 2% and yellow out to 5%, with a tick at each edge */
+function bandLineSVG(X,px,L,R,AX){
+  const x=v=>Math.min(R,Math.max(L,X(v))), a5=x(px*.95),a2=x(px*.98),b2=x(px*1.02),b5=x(px*1.05);
+  const seg=(a,b,c)=>b>a?`<line x1="${a}" x2="${b}" y1="${AX}" y2="${AX}" stroke="${c}" stroke-width="5"/>`:"";
+  const tick=(v,xx,c)=>v===xx?`<line x1="${xx}" x2="${xx}" y1="${AX-9}" y2="${AX+9}" stroke="${c}" stroke-width="2"/>`:"";
+  return `<g class="bandline">`+seg(a5,a2,"var(--warn)")+seg(b2,b5,"var(--warn)")+seg(a2,b2,"var(--bad)")
+    +tick(X(px*.95),a5,"var(--warn)")+tick(X(px*1.05),b5,"var(--warn)")+tick(X(px*.98),a2,"var(--bad)")+tick(X(px*1.02),b2,"var(--bad)")+`</g>`;
+}
 function stratSVG(s,px){
   const w=innerWidth>=1200?880:640, padL=24, padR=24;
   const legs=s.legs.filter(l=>dleft(l.exp)>=0);
@@ -636,8 +659,8 @@ function stratSVG(s,px){
   const AX=34+nc*22, PB=AX+28+np*22, H=PB+8+nm*20+6;
   let o=`<svg class="ladder" viewBox="0 0 ${w} ${H}" role="img" aria-label="${s.sym} ${s.name}">`;
   // same 5% (yellow) and 2% (red) bands around the price as the Positions ladders
-  if(px){[[5,"var(--warn-soft)"],[2,"var(--bad-soft)"]].forEach(([p,c])=>{const a=Math.max(padL,X(px*(1-p/100))),b=Math.min(w-padR,X(px*(1+p/100)));if(b>a)o+=`<rect x="${a}" y="18" width="${b-a}" height="${H-22}" fill="${c}" opacity=".85"/>`})}
-  o+=`<line x1="${padL}" x2="${w-padR}" y1="${AX}" y2="${AX}" stroke="var(--line)" stroke-width="2"/>`;
+  if(px) o+=bandsSVG(X,px,padL,w-padR,18,H-4);
+  o+=`<line x1="${padL}" x2="${w-padR}" y1="${AX}" y2="${AX}" stroke="var(--line)" stroke-width="2"/>`; if(px) o+=bandLineSVG(X,px,padL,w-padR,AX);
   const step=[1,2,5,10,20,25,50,100].find(k=>(hi-lo)/k<=6)||100;
   for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step){const x=X(v);o+=`<text x="${x}" y="${AX+14}" text-anchor="middle" font-size="10" fill="var(--muted)">${v}</text>`}
   // break-even / cost marks: dashed lines with labels at the bottom
@@ -842,7 +865,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-11-29.1";
+const APP_VERSION="2026-11-29.3";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
