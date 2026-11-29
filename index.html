@@ -124,7 +124,7 @@ h1:has(.privbtn){display:flex;align-items:center;flex-wrap:nowrap}
 .privbtn{background:none;border:1px solid var(--line);border-radius:999px;color:var(--muted);width:32px;height:32px;display:inline-grid;place-items:center;cursor:pointer;margin-left:10px;vertical-align:middle;padding:0}
 #themeBtn .sun{display:none} html.isdark #themeBtn .sun{display:block} html.isdark #themeBtn .moon{display:none}
 .privbtn:hover{color:var(--ink);border-color:var(--muted)}
-#privacy{position:fixed;inset:0;z-index:9999;background:#1E2538;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#privacy{position:fixed;inset:0;z-index:9999;touch-action:none;will-change:transform;background:#1E2538;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 #privacy[hidden]{display:none}
 #privacy .pimg{width:min(92vw,72vh,720px);height:auto} /* full-quality PNG; its background is exactly #1E2538, the same as the screen */
 #privacy span{color:#E9C46A;opacity:.5;margin-top:-6vh;font-size:.8rem;letter-spacing:.14em;text-transform:uppercase}
@@ -865,7 +865,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-11-29.3";
+const APP_VERSION="2026-11-29.4";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
@@ -899,12 +899,16 @@ const APP_VERSION="2026-11-29.3";
   const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
   const canLock=!!(window.PublicKeyCredential&&navigator.credentials&&window.isSecureContext);
   let busy=false;
-  const show=()=>{ov.hidden=false;document.body.classList.add("private")}, open=()=>{ov.hidden=true;document.body.classList.remove("private")};
+  const slide=y=>{ov.style.transform=y?`translateY(${y}px)`:""};
+  const show=()=>{ov.style.transition="";slide(0);ov.hidden=false;document.body.classList.add("private")};
+  const open=()=>{ov.style.transition="transform .32s cubic-bezier(.3,.7,.2,1)";ov.style.transform="translateY(-100%)";
+    setTimeout(()=>{ov.hidden=true;ov.style.transition="";slide(0);document.body.classList.remove("private")},320)};
+  const back=()=>{ov.style.transition="transform .25s ease-out";slide(0)};
   async function tryOpen(){
     const id=get(); if(!id){open();return}
     if(busy) return; busy=true;
     try{await navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:[{type:"public-key",id:unb64(id)}],userVerification:"required",timeout:60000}});open()}
-    catch(e){ov.classList.remove("nope");void ov.offsetWidth;ov.classList.add("nope")}
+    catch(e){back();ov.classList.remove("nope");void ov.offsetWidth;ov.classList.add("nope")}
     finally{busy=false}
   }
   function paint(){const on=!!get();
@@ -922,7 +926,16 @@ const APP_VERSION="2026-11-29.3";
     catch(e){$("lockMsg").textContent="Face ID / Touch ID didn't pass, the lock stays on."}};
   document.body.classList.add("private"); // the app opens on the logo screen
   $("privBtn").onclick=show;
-  ov.addEventListener("click",tryOpen); ov.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "||e.key==="Escape")tryOpen()});
+  /* phone: swipe up only (a tap does nothing, so a bump won't open it). Mac: two-finger swipe up on the trackpad, click, or Enter */
+  let y0=null, dy=0, lastTouch=0;
+  ov.addEventListener("touchstart",e=>{if(e.touches.length!==1)return;y0=e.touches[0].clientY;dy=0;ov.style.transition="";lastTouch=Date.now()},{passive:true});
+  ov.addEventListener("touchmove",e=>{if(y0==null)return;e.preventDefault();dy=Math.min(0,e.touches[0].clientY-y0);slide(dy)},{passive:false});
+  ov.addEventListener("touchend",()=>{lastTouch=Date.now();if(y0==null)return;y0=null;
+    if(dy<-Math.min(120,innerHeight*.15)) tryOpen(); else back()});
+  ov.addEventListener("touchcancel",()=>{y0=null;back()});
+  ov.addEventListener("click",()=>{if(Date.now()-lastTouch<800)return; tryOpen()});
+  let wheel=0, wt; ov.addEventListener("wheel",e=>{e.preventDefault();wheel+=e.deltaY;clearTimeout(wt);wt=setTimeout(()=>wheel=0,300);if(wheel>60){wheel=0;tryOpen()}},{passive:false});
+  document.addEventListener("keydown",e=>{if(!ov.hidden&&(e.key==="Enter"||e.key===" "||e.key==="Escape")){e.preventDefault();tryOpen()}});
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")show()});
   window.addEventListener("pagehide",show);
   paint();
