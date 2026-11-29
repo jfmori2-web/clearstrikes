@@ -289,7 +289,7 @@ textarea{width:100%;min-height:120px;font-family:var(--mono);font-size:.78rem;ba
     </div>
   </details>
 
-  <p class="foot">Prices from Finnhub (stock quotes only). Click a price to type one in by hand if a quote is missing. Distance = how far the stock must move to reach the strike you sold. Break-even is per position at expiry: calls = strike + premium, puts = strike − premium. For the Nvidia PMCC, use the tracker's combined break-even instead of the single-leg numbers. Your positions and strategies are shared between your devices through your Cloudflare Worker (changes need the sync passcode). The Finnhub key, passcode, checkboxes and view are saved per device.</p>
+  <p class="foot">Prices from Finnhub (stock quotes only). Click a price to type one in by hand if a quote is missing. Distance = how far the stock must move to reach the strike you sold. Break-even is per position at expiry: calls = strike + premium, puts = strike − premium. For the Nvidia PMCC, use the tracker's combined break-even instead of the single-leg numbers. Your positions and strategies are shared between your devices through your Cloudflare Worker (changes need the sync passcode). The Finnhub key, passcode, checkboxes and view are saved per device. <span id="appVer"></span></p>
 </div>
 
 <script>
@@ -611,7 +611,7 @@ const DEFAULT_STRATS=[
   marks:[{v:122.50,t:"Break-even $125 puts"},{v:118.00,t:"Break-even $145 puts"}],
   stats:[["Open credit",5900],["Shares covered",200,"cov"],["Cash if all assigned",54000,"n"]],
   extra:"",
-  steps:[["Oct 28","Sold Dec 17 '27 $145 puts ×2",5400,"A"],["Nov 27","Sold Dec 4 $125 puts ×2",500,"B"],["Nov 25","200 shares arrived",null]],
+  steps:[["Oct 28","Sold Dec 17 '27 $145 puts ×2",5400,"A"],["Nov 27","Sold Dec 4 $125 puts ×2",500,"B"]],
   plan:"The 200 shares are ready for covered calls. If the $125s are assigned, you'd hold 400 shares."}
 ];
 const nstrat=x=>({sym:String(x.sym||"TSLA").toUpperCase(),name:x.name||"Strategy",
@@ -814,7 +814,7 @@ function renderRisk(){
      <p class="note">Assignment cash and spread max losses, by expiry month.</p></section>
    <section class="rcard"><h3>Covered calls and protection</h3>
      <table class="rt"><thead><tr><th>Stock</th><th>Shares</th><th>Long calls</th><th>Short calls</th><th>Free</th></tr></thead><tbody>
-     ${r.cover.map(c=>{const fr=c.owned+c.leap-c.used;return `<tr><td><b>${c.sym}</b></td><td>${c.owned.toLocaleString("en-US")}</td><td>${c.leap?c.leap/100+" (="+c.leap.toLocaleString("en-US")+")":"–"}</td><td>${c.used.toLocaleString("en-US")}</td><td class="${fr<0?"neg":""}">${fr<0?(-fr).toLocaleString("en-US")+" uncovered!":fr.toLocaleString("en-US")}</td></tr>`}).join("")}
+     ${r.cover.map(c=>{const fr=c.owned+c.leap-c.used;return `<tr><td><b>${c.sym}</b></td><td>${c.owned.toLocaleString("en-US")}</td><td>${c.leap?c.leap.toLocaleString("en-US"):"–"}</td><td>${c.used.toLocaleString("en-US")}</td><td class="${fr<0?"neg":""}">${fr<0?(-fr).toLocaleString("en-US")+" uncovered!":fr.toLocaleString("en-US")}</td></tr>`}).join("")}
      </tbody></table>
      ${r.prot.map(x=>`<p><b>${x.p.sym}</b> ${x.p.qty} × $${x.p.strike} puts protect <b>${x.shares.toLocaleString("en-US")} shares</b> until ${shortDate(x.p.exp)}${x.p.exp.slice(0,4)!==String(new Date().getFullYear())?" '"+x.p.exp.slice(2,4):""} · break-even $${x.be.toFixed(2)}</p>`).join("")}
      <p class="note">Shares come from the share totals on your strategy cards. A long call (like your Nvidia LEAP) covers one short call. Spreads don't use any.</p></section>
@@ -839,6 +839,27 @@ applyView();
 save(false); render(); fetchQuotes(); schedule();
 </script>
 <script>
+/* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
+   APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
+   when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
+const APP_VERSION="2026-11-29.1";
+(()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
+  if(location.protocol==="file:") return;
+  const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
+  let pending=null;
+  async function check(){
+    try{const r=await fetch(location.pathname+"?check="+Date.now(),{cache:"no-store"}); if(!r.ok) return;
+      const m=(await r.text()).match(/const APP_VERSION="([^"]+)"/); if(!m||m[1]===APP_VERSION) return;
+      let tried=null; try{tried=sessionStorage.getItem("jmoneyTriedVersion")}catch(e){}
+      if(tried===m[1]) return;                       // already tried this one: don't loop if a cache is stubborn
+      pending=m[1]; go()}catch(e){}
+  }
+  function go(){ if(!pending) return; if(busy()){setTimeout(go,20000);return}
+    try{sessionStorage.setItem("jmoneyTriedVersion",pending)}catch(e){}
+    location.replace(location.pathname+"?v="+encodeURIComponent(pending)) }
+  check(); setInterval(check,15*60*1000);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible") check()});
+})();
 /* dark / light toggle: starts from the device setting, the button overrides it on this device */
 (()=>{const r=document.documentElement, mq=matchMedia("(prefers-color-scheme: dark)");
   const eff=()=>r.dataset.theme||(mq.matches?"dark":"light"), mark=()=>{r.classList.toggle("isdark",eff()==="dark");document.getElementById("themeBtn").title=eff()==="dark"?"Switch to light mode":"Switch to dark mode"};
