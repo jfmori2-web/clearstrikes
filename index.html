@@ -114,6 +114,8 @@ h1:has(.privbtn){display:flex;align-items:center;flex-wrap:nowrap}
 #privacy .pimg{width:min(92vw,72vh,720px);height:auto} /* full-quality PNG; its background is exactly #1E2538, the same as the screen */
 #privacy span{color:#E9C46A;opacity:.5;margin-top:-6vh;font-size:.8rem;letter-spacing:.14em;text-transform:uppercase}
 body.private{overflow:hidden}
+#privacy.nope .pimg{animation:nope .4s}
+@keyframes nope{20%,60%{transform:translateX(-10px)}40%,80%{transform:translateX(10px)}}
 .sbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
 .ebtn{margin-left:8px;padding:4px 10px;font-size:.8rem}
 .sedit{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:12px;font-size:.82rem}
@@ -234,6 +236,12 @@ textarea{width:100%;min-height:120px;font-family:var(--mono);font-size:.78rem;ba
       <button class="btn" id="savePass" type="button">Save passcode</button>
       <button class="btn" id="pushNow" type="button">Upload this device's list</button>
       <label>Refresh every<select id="every"><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></label>
+    </div>
+    <div class="form" style="margin-top:10px">
+      <span><b>Lock screen</b> <span class="note" id="lockState"></span></span>
+      <button class="btn" id="lockOn" type="button">Lock with Face ID / Touch ID</button>
+      <button class="btn" id="lockOff" type="button" hidden>Turn off the lock</button>
+      <span class="status" id="lockMsg"></span>
     </div>
     <p class="note" style="margin-top:14px">Positions and strategies in one list (copy it to keep a backup, or paste the Sunday list from Claude and press Load):</p>
     <textarea id="json" spellcheck="false"></textarea>
@@ -736,14 +744,43 @@ applyView();
 save(false); render(); fetchQuotes(); schedule();
 </script>
 <script>
-/* privacy screen: eye button, and automatically whenever the app goes to the background (so the phone's app switcher shows only the logo) */
-(()=>{const ov=document.getElementById("privacy"), logo=document.querySelector("img.logo");
-  const show=()=>{ov.hidden=false;document.body.classList.add("private")}, hide=()=>{ov.hidden=true;document.body.classList.remove("private")};
-  document.body.classList.add("private"); // the app opens on the logo screen; one tap shows your positions
-  document.getElementById("privBtn").onclick=show;
-  ov.addEventListener("click",hide); ov.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "||e.key==="Escape")hide()});
+/* privacy screen: shown when the app opens, from the eye button, and whenever the app goes to the background.
+   Optional lock: a passkey made on this device (Face ID on the iPhone, Touch ID on the Mac) is needed to get past it.
+   It's a privacy lock on the screen, checked by the device itself; it doesn't encrypt the data. */
+(()=>{const ov=document.getElementById("privacy"), $=id=>document.getElementById(id), K="jeffOptionsLadder.v1.passkeyId";
+  const get=()=>{try{return localStorage.getItem(K)}catch(e){return null}}, put=v=>{try{v?localStorage.setItem(K,v):localStorage.removeItem(K)}catch(e){}};
+  const b64=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  const unb64=t=>Uint8Array.from(atob(t.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+  const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+  const canLock=!!(window.PublicKeyCredential&&navigator.credentials&&window.isSecureContext);
+  let busy=false;
+  const show=()=>{ov.hidden=false;document.body.classList.add("private")}, open=()=>{ov.hidden=true;document.body.classList.remove("private")};
+  async function tryOpen(){
+    const id=get(); if(!id){open();return}
+    if(busy) return; busy=true;
+    try{await navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:[{type:"public-key",id:unb64(id)}],userVerification:"required",timeout:60000}});open()}
+    catch(e){ov.classList.remove("nope");void ov.offsetWidth;ov.classList.add("nope")}
+    finally{busy=false}
+  }
+  function paint(){const on=!!get();
+    $("lockState").textContent=!canLock?"(this browser can't do passkeys here)":on?"on for this device":"off";
+    $("lockOn").hidden=on||!canLock; $("lockOff").hidden=!on}
+  $("lockOn").onclick=async()=>{
+    try{const c=await navigator.credentials.create({publicKey:{challenge:rnd(32),rp:{name:"JMONEY Investment"},
+        user:{id:rnd(16),name:"jmoney-lock",displayName:"JMONEY lock"},pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],
+        authenticatorSelection:{authenticatorAttachment:"platform",userVerification:"required",residentKey:"discouraged"},timeout:60000}});
+      put(b64(c.rawId)); $("lockMsg").textContent="Locked. The app now opens with Face ID / Touch ID on this device."; paint()}
+    catch(e){$("lockMsg").textContent="Lock not set up ("+(e.name==="NotAllowedError"?"cancelled":e.message)+")."}};
+  $("lockOff").onclick=async()=>{const id=get(); if(!id) return;
+    try{await navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:[{type:"public-key",id:unb64(id)}],userVerification:"required",timeout:60000}});
+      put(null); $("lockMsg").textContent="Lock turned off on this device."; paint()}
+    catch(e){$("lockMsg").textContent="Face ID / Touch ID didn't pass, the lock stays on."}};
+  document.body.classList.add("private"); // the app opens on the logo screen
+  $("privBtn").onclick=show;
+  ov.addEventListener("click",tryOpen); ov.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "||e.key==="Escape")tryOpen()});
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")show()});
   window.addEventListener("pagehide",show);
+  paint();
 })();
 </script>
 </body>
