@@ -100,6 +100,9 @@ body.compact #stocks{gap:10px!important}
 .stp .rl{display:block;white-space:nowrap}
 .stp:has(.rl){max-width:none}
 .stp{max-width:none!important} .stp .st{white-space:nowrap}
+button.stp.fold{font:inherit;text-align:left;cursor:pointer;color:inherit}
+button.stp.fold:hover{border-color:var(--muted)}
+button.stp.unfold{align-self:stretch;justify-content:center;font-size:1.1rem;padding:0 10px;color:var(--muted)}
 .stp.closed{background:rgba(125,135,150,.14);border-color:rgba(125,135,150,.35)}
 .stp.closed .st{color:var(--muted)}
 .sstats small{font-size:.7em;color:var(--muted);font-weight:500}
@@ -678,6 +681,7 @@ function editHTML(s,i){
 }
 // "Bought back … → Sold …": what was closed on one line, what was opened on the next
 const rollHTML=t=>/ → /.test(t)?t.split(" → ").map(x=>`<span class="rl">${esc(x)}</span>`).join(""):esc(t);
+const unfolded=new Set(); // closed chains you tapped open (until the app is reloaded)
 function chainGroups(s){const out=[],by={};s.steps.forEach(st=>{const c=st[3];if(c){if(!by[c]){by[c]={c,items:[]};out.push(by[c])}by[c].items.push(st)}else out.push({c:null,items:[st]})});return out}
 function renderStrategies(){
   const box=$("stratView"); if(!box) return;
@@ -697,7 +701,11 @@ function renderStrategies(){
         return `<div><span>${esc(l)}</span><b class="${cls(v,f)}">${money(v,f)}</b></div>`}).join("")}</div>
       ${stratSVG(s,px)}
       ${s.extra?`<p class="note sx">${esc(s.extra)}</p>`:""}
-      ${s.steps.length?`<div class="steps">${chainGroups(s).map(g=>`<div class="chain">${g.items.map(([d,t,a,c])=>`<div class="stp${c&&CHAIN_COL[c]&&!chainOpen(s,c)?" closed":""}"${tint(s,c).replace(" class-closed","")}><span class="sd">${esc(d)}</span><span class="st">${rollHTML(t)}</span>${a==null?"":`<b class="${a<0?"neg":"pos"}">${money(a)}</b>`}</div>`).join('<span class="arr">→</span>')}</div>`).join('<span class="cdiv"></span>')}</div>`:""}
+      ${s.steps.length?`<div class="steps">${chainGroups(s).map(g=>{const stp=([d,t,a,c])=>`<div class="stp${c&&CHAIN_COL[c]&&!chainOpen(s,c)?" closed":""}"${tint(s,c).replace(" class-closed","")}><span class="sd">${esc(d)}</span><span class="st">${rollHTML(t)}</span>${a==null?"":`<b class="${a<0?"neg":"pos"}">${money(a)}</b>`}</div>`;
+        const closed=g.c&&CHAIN_COL[g.c]&&!chainOpen(s,g.c), key=s.sym+"|"+s.name+"|"+g.c;
+        if(closed&&!unfolded.has(key)){const net=g.items.reduce((t,x)=>t+(x[2]||0),0), first=g.items[0], last=g.items[g.items.length-1];
+          return `<div class="chain"><button type="button" class="stp closed fold" data-act="fold" data-k="${esc(key)}" title="${esc(first[1])}: tap to see its ${g.items.length} steps"><span class="sd">${esc(first[0])}${last[0]!==first[0]?" – "+esc(last[0]):""}</span><span class="st">Closed · ${g.items.length} step${g.items.length>1?"s":""} ›</span><b class="${net<0?"neg":"pos"}">${money(net)}</b></button></div>`}
+        return `<div class="chain">${closed?`<button type="button" class="stp closed fold unfold" data-act="fold" data-k="${esc(key)}" title="Fold this closed chain">‹</button>`:""}${g.items.map(stp).join('<span class="arr">→</span>')}</div>`}).join('<span class="cdiv"></span>')}</div>`:""}
       ${s.plan?`<p class="plan"><b>Plan:</b> ${esc(s.plan)}</p>`:""}
       ${editing===i?editHTML(s,i):""}
     </article>`}).join("")}</div>`;
@@ -719,6 +727,7 @@ $("stratView").addEventListener("change",e=>{const el=e.target;
 $("stratView").addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(!b) return;
   const act=b.dataset.act, card=b.closest("[data-i]"), i=card?+card.dataset.i:null, s=i!=null?strats[i]:null, j=+b.dataset.j, v=id=>$(id)?$(id).value:"";
   if(act==="newStrat"){strats.unshift(nstrat({sym:"TSLA",name:"New strategy",stats:[["Banked",0],["Open credit",0]]}));editing=0;return stratChanged()}
+  if(act==="fold"){const k=b.dataset.k; unfolded.has(k)?unfolded.delete(k):unfolded.add(k); renderStrategies(); return}
   if(act==="edit"){editing=i;renderStrategies();return}
   if(act==="done"){editing=null;document.activeElement.blur();renderStrategies();return}
   if(act==="delStrat"){if(b.dataset.sure){strats.splice(i,1);editing=null;return stratChanged()}b.dataset.sure=1;b.textContent="Tap again to delete";return}
