@@ -561,7 +561,7 @@ let ac=null; function beep(){try{ac=ac||new (window.AudioContext||window.webkitA
 /* ---------- events ---------- */
 var selPos=null;
 var LSIZE=+store.get("lsize",1)||1;   // per device: scales everything on the ladders
-$("lsize").value=String(LSIZE); $("lsize").onchange=()=>{LSIZE=+$("lsize").value;store.set("lsize",LSIZE);render()};   // the position picked in the table or on the ladder; its label and row light up together
+$("lsize").value=String(LSIZE); $("lsize").onchange=()=>{LSIZE=+$("lsize").value;store.set("lsize",LSIZE);render();if(typeof renderStrategies==="function")renderStrategies()};   // the position picked in the table or on the ladder; its label and row light up together
 function pickPos(id,from){selPos=selPos===id?null:id;
   const home=selPos&&document.querySelector(`[data-mk="${selPos}"]`), svg=home&&home.closest("svg");
   document.querySelectorAll("[data-mk]").forEach(g=>g.setAttribute("class","mk"+(svg&&g.closest("svg")===svg?(g.dataset.mk===selPos?" sel":" dim"):"")));
@@ -709,21 +709,28 @@ function bandLineSVG(X,px,L,R,AX){
     +tick(X(px*.95),a5,"var(--warn)")+tick(X(px*1.05),b5,"var(--warn)")+tick(X(px*.98),a2,"var(--bad)")+tick(X(px*1.02),b2,"var(--bad)")+`</g>`;
 }
 function stratSVG(s,px){
-  const w=innerWidth>=1200?880:640, padL=24, padR=24;
+  const w=Math.round((innerWidth>=1200?880:innerWidth<700?Math.max(340,innerWidth-40):640)/(LSIZE||1)), padL=24, padR=24;   // phones draw near real size; the Ladder size setting scales it all   // the Ladder size setting scales these too
   const legs=s.legs.filter(l=>dleft(l.exp)>=0);
   const vals=[...legs.flatMap(l=>[l.strike,l.strike2].filter(Boolean)),...s.marks.map(m=>m.v)].filter(v=>isFinite(v)&&v>0); if(px) vals.push(px*0.95,px,px*1.05); // keep the whole 5% band in view
   if(!vals.length) return "";
   let lo=Math.min(...vals), hi=Math.max(...vals); const span=Math.max(hi-lo,lo*0.06); lo-=span*0.1; hi+=span*0.1;
   const X=v=>padL+(v-lo)/(hi-lo)*(w-padL-padR);
-  const lab=l=>`${l.strike2?l.strike+"/"+l.strike2:l.strike}${l.kind==="call"?"C":"P"} ×${l.qty} · ${dleft(l.exp)}d`;
+  const lab=l=>{const r=(l.side==="short")===(l.kind==="call"), t=`${l.strike2?l.strike+"/"+l.strike2:l.strike}${l.kind==="call"?"C":"P"} ×${l.qty} · ${dleft(l.exp)}d`; return r?t+" →":"← "+t};
+  // overlapping legs get their own height (same rule as the Positions ladders)
+  const SG=16, sLvl={}, sMax={call:0,put:0}, eps=(hi-lo)*9/Math.max(1,w-padL-padR); ["call","put"].forEach(k=>{const ends=[];
+    legs.map((l,i)=>({l,i})).filter(o=>o.l.kind===k).map(({l,i})=>({i,a:Math.min(l.strike,l.strike2||l.strike)-eps,b:Math.max(l.strike,l.strike2||l.strike)+eps})).sort((u,v)=>u.a-v.a||(v.b-v.a)-(u.b-u.a))
+      .forEach(({i,a,b})=>{let n=0;while(ends[n]!=null&&a<=ends[n])n++;ends[n]=b;sLvl[i]=n;sMax[k]=Math.max(sMax[k],n)})});
+  const upX=sMax.call*SG, dnX=sMax.put*SG;
   const lane=(items,txt)=>{const L=[],out={};[...items].sort((a,b)=>a.v-b.v).forEach(it=>{const x=X(it.v),hw=txt(it).length*3.3+9;let k=0;while(L[k]!=null&&x-hw<L[k]+6)k++;L[k]=x+hw;out[it.i]=k});return [out,L.length||1]};
   const calls=legs.map((l,i)=>({...l,i,v:l.strike})).filter(l=>l.kind==="call"), puts=legs.map((l,i)=>({...l,i,v:l.strike})).filter(l=>l.kind==="put");
   const labD=lab;
   const [cl,nc]=lane(calls,labD), [pl,np]=lane(puts,labD), mk=s.marks.map((m,i)=>({...m,i})), [ml,nm]=lane(mk,m=>m.t+" "+m.v.toFixed(2));
-  const AX=34+nc*22, PB=AX+28+np*22, H=PB+8+nm*20+6;
+  const AX=34+nc*22+upX, PB=AX+28+dnX+np*22, H=PB+8+nm*20+6;
   let o=`<svg class="ladder" viewBox="0 0 ${w} ${H}" role="img" aria-label="${s.sym} ${s.name}">`;
   // same 5% (yellow) and 2% (red) bands around the price as the Positions ladders
   if(px) o+=bandsSVG(X,px,padL,w-padR,18,H-4);
+  if(px){const xp=Math.min(Math.max(X(px),padL),w-padR);   // light side tints: puts' colour left of the price, calls' colour right
+    o+=`<rect x="${padL}" y="18" width="${Math.max(0,xp-padL)}" height="${H-22}" fill="var(--put)" opacity=".07"/><rect x="${xp}" y="18" width="${Math.max(0,w-padR-xp)}" height="${H-22}" fill="var(--call)" opacity=".07"/>`}
   o+=`<line x1="${padL}" x2="${w-padR}" y1="${AX}" y2="${AX}" stroke="var(--line)" stroke-width="2"/>`; if(px) o+=bandLineSVG(X,px,padL,w-padR,AX);
   const step=[1,2,5,10,20,25,50,100].find(k=>(hi-lo)/k<=6)||100;
   for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step){const x=X(v);o+=`<text x="${x}" y="${AX+14}" text-anchor="middle" font-size="10" fill="var(--muted)">${v}</text>`}
@@ -732,13 +739,15 @@ function stratSVG(s,px){
   mk.forEach(m=>{const x=X(m.v),y=PB+16+ml[m.i]*20,tx=C(x,(m.t+" "+m.v.toFixed(2)).length*3.2+4);o+=`<line x1="${x}" x2="${x}" y1="${AX-10}" y2="${y-12}" stroke="var(--ink)" stroke-width="1.2" stroke-dasharray="3 3" opacity=".55"/><text x="${tx}" y="${y}" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--ink)">${m.t} ${m.v.toFixed(2)}</text>`});
   // legs
   [...calls,...puts].forEach(l=>{const up=l.kind==="call",col=up?"var(--call)":"var(--put)",x=X(l.strike),st=state(l,px),k=up?cl[l.i]:pl[l.i];
-    const ly=up?AX-24-k*22:AX+40+k*22, txt=lab(l), hw=labD(l).length*3.3+9, dc=l.chain&&CHAIN_COL[l.chain];
+    const sh=(sLvl[l.i]||0)*SG, mY=up?AX-sh:AX+sh, ly=up?AX-24-upX-k*22:AX+40+dnX+k*22, txt=lab(l), hw=labD(l).length*3.3+9, dc=l.chain&&CHAIN_COL[l.chain];
     const ring=l.side==="long"?"var(--line)":st==="bad"?"var(--bad)":st==="warn"?"var(--warn)":st==="ok"?"var(--ok)":"var(--muted)";
-    if(l.strike2){const x2=X(l.strike2);o+=`<line x1="${Math.min(x,x2)}" x2="${Math.max(x,x2)}" y1="${up?AX-8:AX+8}" y2="${up?AX-8:AX+8}" stroke="${col}" stroke-width="5" stroke-linecap="round" opacity=".35"/><path d="M${x2-5},${up?AX-8:AX+8} l5,-5 l5,5 l-5,5 z" fill="var(--surface)" stroke="${col}" stroke-width="1.5"/>`}
-    if(l.side==="short") o+=up?`<path d="M${x-7},${AX-15} h14 l-7,10 z" fill="${col}"/>`:`<path d="M${x-7},${AX+15} h14 l-7,-10 z" fill="${col}"/>`;
-    else o+=`<path d="M${x-6},${up?AX-10:AX+10} l6,-6 l6,6 l-6,6 z" fill="var(--surface)" stroke="${col}" stroke-width="2"/>`;
-    o+=`<line x1="${x}" x2="${x}" y1="${up?ly+4:AX+16}" y2="${up?AX-15:ly-12}" stroke="${col}" opacity=".5"/>`;
-    const cx=C(x,hw); o+=`<rect x="${cx-hw}" y="${ly-12}" width="${2*hw}" height="17" rx="8" fill="var(--surface)"/><rect x="${cx-hw}" y="${ly-12}" width="${2*hw}" height="17" rx="8" fill="${dc?tintOf(l.chain,.18):"none"}" stroke="${ring}" stroke-width="${l.side==="long"?1:2}"/><text x="${cx}" y="${ly}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--ink)">${txt}</text>`});
+    const by=up?mY-8:mY+8;
+    if(sh) o+=`<line x1="${x}" x2="${x}" y1="${up?mY-5:AX+2}" y2="${up?AX-2:mY+5}" stroke="${col}" stroke-width="1" stroke-dasharray="2 2" opacity=".6"/>`;
+    if(l.strike2){const x2=X(l.strike2);o+=`<line x1="${Math.min(x,x2)}" x2="${Math.max(x,x2)}" y1="${by}" y2="${by}" stroke="${col}" stroke-width="5" stroke-linecap="round" opacity=".35"/><path d="M${x2-5},${by} l5,-5 l5,5 l-5,5 z" fill="var(--surface)" stroke="${col}" stroke-width="1.5"/>`}
+    if(l.side==="short") o+=up?`<path d="M${x-7},${mY-15} h14 l-7,10 z" fill="${col}"/>`:`<path d="M${x-7},${mY+15} h14 l-7,-10 z" fill="${col}"/>`;
+    else o+=`<path d="M${x-6},${up?mY-10:mY+10} l6,-6 l6,6 l-6,6 z" fill="var(--surface)" stroke="${col}" stroke-width="2"/>`;
+    o+=`<line x1="${x}" x2="${x}" y1="${up?ly+4:mY+16}" y2="${up?mY-15:ly-12}" stroke="${col}" opacity=".5"/>`;
+    const cx=C(x,hw); o+=`<rect x="${cx-hw}" y="${ly-12}" width="${2*hw}" height="17" rx="8" fill="var(--surface)"/><rect x="${cx-hw}" y="${ly-12}" width="${2*hw}" height="17" rx="8" fill="${dc?tintOf(l.chain,.18):"none"}" stroke="${ring}" stroke-width="${l.side==="long"?1:2}"/><text x="${cx}" y="${ly}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--ink)">${txt.replace(/^← /,`<tspan fill="${col}" font-size="13" font-weight="800" dy="1">←</tspan><tspan dy="-1"> </tspan>`).replace(/ →$/,`<tspan> </tspan><tspan fill="${col}" font-size="13" font-weight="800" dy="1">→</tspan>`)}</text>`});
   if(px){const x=X(px);o+=`<line x1="${x}" x2="${x}" y1="4" y2="${H-4}" stroke="var(--price)" stroke-width="3" opacity=".9"/><rect x="${x-32}" y="0" width="64" height="16" rx="4" fill="var(--price)"/><text x="${x}" y="12" text-anchor="middle" font-size="10.5" font-weight="600" fill="#fff">${fmt(px)}</text>`}
   return o+`</svg>`;
 }
@@ -1116,7 +1125,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-11-30.13";
+const APP_VERSION="2026-11-30.14";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
