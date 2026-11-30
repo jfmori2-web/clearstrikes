@@ -452,8 +452,8 @@ async function fetchEarnings(syms){
 const earnOf=s=>{const m=earnManual[s]; if(m&&dleft(m)>=0) return {date:m,src:"typed in"}; const c=earnCache[s]; return c&&c.date&&dleft(c.date)>=0?{date:c.date,src:"Finnhub"+(c.hour==="bmo"?", before the open":c.hour==="amc"?", after the close":"")}:null};
 function earnBadge(sym){const e=earnOf(sym); if(!e) return ""; const d=dleft(e.date);
   return `<span class="earn${d<=14?" soon":""}" title="Next earnings ${e.date} (${e.src})">Earnings ${shortDate(e.date)} · ${d===0?"today":d+"d"}</span>`}
-// premium collected on the open short positions of one stock (spreads count their net credit); longs are left out
-function openCredit(sym){const sh=positions.filter(p=>p.sym===sym&&p.side==="short"&&p.prem!=null&&dleft(p.exp)>=0); if(!sh.length) return "";
+// premium collected on the open short positions of one stock that the ladder is showing (follows "Show expiring within" and the Show boxes) (spreads count their net credit); longs are left out
+function openCredit(sym){const sh=positions.filter(p=>p.sym===sym&&p.side==="short"&&p.prem!=null&&p.show&&dleft(p.exp)>=0&&dleft(p.exp)<=horizon); if(!sh.length) return "";
   const t=sh.reduce((a,p)=>a+p.prem*100*p.qty,0);
   return `<span class="earn ocred" title="Premium collected on ${sh.length} open short position${sh.length>1?"s":""}: the most you keep if they all expire worthless">Open credit +$${Math.round(t).toLocaleString("en-US")}</span>`}
 function schedule(){clearInterval(timer);timer=setInterval(fetchQuotes,every*1000)}
@@ -1093,7 +1093,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-11-30.7";
+const APP_VERSION="2026-11-30.8";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
