@@ -884,6 +884,10 @@ function parseCSV(t){t=t.replace(/^\uFEFF/,"");const rows=[];let row=[],f="",q=f
   const out=rows.map(r=>Object.fromEntries(h.map((k,i)=>[k,(r[i]??"").trim()]))); out.headers=h; return out}
 const OCC=/^([A-Z.]+)\s+(\d{2})(\d{2})(\d{2})([CP])(\d{8})$/;
 const occ=s=>{const m=String(s).match(OCC);return m?{sym:m[1],exp:`20${m[2]}-${m[3]}-${m[4]}`,kind:m[5]==="C"?"call":"put",strike:+m[6]/1000}:null};
+// price per share of one option fill: from the cash that actually moved (Wealthsimple's unit_price is per contract on some rows, per share on others)
+const tradePrice=(r,q)=>{const n=Math.abs(+r.net_cash_amount||0),c=Math.abs(+r.commission||0),u=+r.unit_price||0;
+  if(n&&q){const g=q<0?n+c:n-c;return g/Math.abs(q)/100}
+  return u>=100||(u&&u*Math.abs(q)*100>1e6)?u/100:u};
 const lkey=l=>`${l.sym}|${l.kind}|${l.strike}|${l.exp}`;
 const fx=iso=>{const y=iso.slice(0,4);return shortDate(iso)+(y!==String(new Date().getFullYear())?" '"+y.slice(2):"")};
 const m$=n=>"$"+(+n).toLocaleString("en-US",{maximumFractionDigits:2});
@@ -914,7 +918,7 @@ function analyseImport(text){
         if(dt(r)>lastImport) ev.push({t:dt(r),sym:r.symbol,stock:true,q,type:r.activity_type,sub:r.activity_sub_type,cash:+r.net_cash_amount||0,desc:r.description})}
       continue}
     if(!r.quantity||isNaN(q)) continue;
-    const k=lkey(o), s=st[k]||(st[k]={...o,q:0,avg:null}), before=s.q, price=r.activity_type==="Trade"?(+r.unit_price||0)/100:0, avgBefore=s.avg;
+    const k=lkey(o), s=st[k]||(st[k]={...o,q:0,avg:null}), before=s.q, price=r.activity_type==="Trade"?tradePrice(r,q):0, avgBefore=s.avg;
     if(before===0||Math.sign(before)===Math.sign(q)){s.avg=((s.avg||0)*Math.abs(before)+price*Math.abs(q))/(Math.abs(before)+Math.abs(q))}
     else if(Math.abs(q)>Math.abs(before)){s.avg=price}
     s.q=+(before+q).toFixed(4); if(s.q===0) s.avg=null;
@@ -1068,7 +1072,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-11-30.1";
+const APP_VERSION="2026-11-30.2";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
