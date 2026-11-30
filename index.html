@@ -467,7 +467,7 @@ function ladderSVG(sym,list,px,w){
   // spreads that overlap get their own height, so their bars don't sit on top of each other
   const sLvl={}, sMax={call:0,put:0}; ["call","put"].forEach(k=>{const ends=[];
     vis.filter(p=>p.strike2&&p.kind===k).sort((a,b)=>Math.min(a.strike,a.strike2)-Math.min(b.strike,b.strike2)).forEach(p=>{const a=Math.min(p.strike,p.strike2),b=Math.max(p.strike,p.strike2);let l=0;while(ends[l]!=null&&a<=ends[l])l++;ends[l]=b;sLvl[p.id]=l;sMax[k]=Math.max(sMax[k],l)})});
-  const SG=8, upX=sMax.call*SG, dnX=sMax.put*SG;
+  const SG=16, upX=sMax.call*SG, dnX=sMax.put*SG;
   // stack labels in lanes so none overlap, then size the drawing to fit every lane
   const lanes={call:[],put:[]}, laneOf={}; let maxC=1,maxP=1;
   [...vis].sort((a,b)=>a.strike-b.strike).forEach(p=>{const hw=lab(p).length*3.2+9,x=Math.min(Math.max(X(p.strike),hw+2),w-hw-2),L=lanes[p.kind];let lane=0;while(L[lane]!=null&&x-hw<L[lane]+6)lane++;L[lane]=x+hw;laneOf[p.id]=lane;if(p.kind==="call")maxC=Math.max(maxC,lane+1);else maxP=Math.max(maxP,lane+1)});
@@ -1088,7 +1088,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-11-30.5";
+const APP_VERSION="2026-11-30.6";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
