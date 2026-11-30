@@ -287,6 +287,7 @@ textarea{width:100%;min-height:120px;font-family:var(--mono);font-size:.78rem;ba
     <div class="form">
       <label>Finnhub key<input type="password" id="key" style="width:330px" autocomplete="off"></label>
       <button class="btn" id="saveKey" type="button">Save key</button>
+      <label>Ladder size<select id="lsize"><option value="1">Normal</option><option value="1.2">Large</option><option value="1.4">Extra large</option></select></label>
       <label>Sync passcode<input type="password" id="pass" style="width:200px" autocomplete="off"></label>
       <button class="btn" id="savePass" type="button">Save passcode</button>
       <button class="btn" id="pushNow" type="button">Upload this device's list</button>
@@ -467,7 +468,8 @@ function ladderSVG(sym,list,px,w){
   if(!vals.length) return `<svg class="ladder" viewBox="0 0 ${w} 40"><text x="10" y="24" fill="var(--muted)" font-size="12">Nothing to show for this filter.</text></svg>`;
   let lo=Math.min(...vals), hi=Math.max(...vals); const span=Math.max(hi-lo,lo*0.06); lo-=span*0.08; hi+=span*0.08;
   const X=v=>padL+(v-lo)/(hi-lo)*(w-padL-padR);
-  const lab=p=>`${p.strike2?p.strike+"/"+p.strike2:p.strike} ${p.kind==="call"?"C":"P"} ×${p.qty} · ${dleft(p.exp)===0?"today":dleft(p.exp)+"d"}`;
+  // the arrow shows which way this strike wants to sit (short put ←, short call →, longs the other way)
+  const lab=p=>{const r=(p.side==="short")===(p.kind==="call"), t=`${p.strike2?p.strike+"/"+p.strike2:p.strike} ${p.kind==="call"?"C":"P"} ×${p.qty} · ${dleft(p.exp)===0?"today":dleft(p.exp)+"d"}`; return r?t+" →":"← "+t};
   // anything that overlaps (spreads, and single positions sitting inside a spread's range) gets its own height
   const sLvl={}, sMax={call:0,put:0}, eps=(hi-lo)*9/Math.max(1,w-padL-padR); ["call","put"].forEach(k=>{const ends=[];
     vis.filter(p=>p.kind===k).map(p=>({p,a:Math.min(p.strike,p.strike2||p.strike)-eps,b:Math.max(p.strike,p.strike2||p.strike)+eps})).sort((u,v)=>u.a-v.a||(v.b-v.a)-(u.b-u.a))
@@ -482,6 +484,10 @@ function ladderSVG(sym,list,px,w){
   let s=`<svg class="ladder" viewBox="0 0 ${w} ${H}" role="img" aria-label="${sym} price ladder">`;
   // zones around price: 2% and 5%
   if(px) s+=bandsSVG(X,px,padL,w-padR,24,H-6);
+  // light side tints: the puts' colour left of the price, the calls' colour right of it
+  if(px){const xp=Math.min(Math.max(X(px),padL),w-padR);
+    s+=`<rect x="${padL}" y="24" width="${Math.max(0,xp-padL)}" height="${Math.max(0,H-30)}" fill="var(--put)" opacity=".07"/>`;
+    s+=`<rect x="${xp}" y="24" width="${Math.max(0,w-padR-xp)}" height="${Math.max(0,H-30)}" fill="var(--call)" opacity=".07"/>`}
   // axis + ticks
   s+=`<line x1="${padL}" x2="${w-padR}" y1="${AX}" y2="${AX}" stroke="var(--line)" stroke-width="2"/>`; if(px) s+=bandLineSVG(X,px,padL,w-padR,AX);
   const step=[1,2,5,10,20,25,50,100].find(k=>(hi-lo)/k<=Math.max(4,Math.floor(w/90)))||100;
@@ -500,7 +506,7 @@ function ladderSVG(sym,list,px,w){
     if(p.side==="short") s+= up?`<path d="M${x-7},${mY-17} h14 l-7,10 z" fill="${col}"/>`:`<path d="M${x-7},${mY+17} h14 l-7,-10 z" fill="${col}"/>`;
     else s+=`<path d="M${x-6},${up?mY-12:mY+12} l6,-6 l6,6 l-6,6 z" fill="var(--surface)" stroke="${col}" stroke-width="2"/>`;
     s+=`<line x1="${x}" x2="${x}" y1="${up?ly+4:mY+18}" y2="${up?mY-17:ly-12}" stroke="${col}" stroke-width="1" opacity=".5"/>`;
-    s+=`<g><rect x="${cx-hw}" y="${ly-12}" width="${2*hw}" height="17" rx="8" fill="var(--surface)" stroke="${p.side==="long"?"var(--line)":ring}" stroke-width="${p.side==="long"?1:2}"/><text x="${cx}" y="${ly}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--ink)">${txt}</text></g></g>`;
+    s+=`<g><rect x="${cx-hw}" y="${ly-12}" width="${2*hw}" height="17" rx="8" fill="var(--surface)" stroke="${p.side==="long"?"var(--line)":ring}" stroke-width="${p.side==="long"?1:2}"/><text x="${cx}" y="${ly}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--ink)">${txt.replace(/^← /,`<tspan fill="${col}" font-size="13" font-weight="800" dy="1">←</tspan><tspan dy="-1"> </tspan>`).replace(/ →$/,`<tspan> </tspan><tspan fill="${col}" font-size="13" font-weight="800" dy="1">→</tspan>`)}</text></g></g>`;
   });
   // price line
   if(px){const x=X(px);s+=`<line x1="${x}" x2="${x}" y1="10" y2="${H-8}" stroke="var(--price)" stroke-width="3"/><rect x="${x-34}" y="2" width="68" height="18" rx="4" fill="var(--price)"/><text x="${x}" y="15" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">${fmt(px)}</text>`}
@@ -541,7 +547,7 @@ function render(){
         ${earnBadge(sym)}
         ${openCredit(sym)}
         <span class="pill ${worst}"><i></i>${worst==="bad"?"Needs attention":worst==="warn"?"Getting close":worst==="ok"?"All safe":"–"}</span></div>
-      ${ladderSVG(sym,list,px,W)}
+      ${ladderSVG(sym,list,px,Math.round(W/(LSIZE||1)))}
       <div class="tbl"><table><thead><tr><th>Show</th><th>Position</th><th>Type</th><th style="text-align:right">Strike</th><th style="text-align:right">Qty</th><th>Expiry</th><th style="text-align:right">Left</th><th style="text-align:right">Premium</th><th style="text-align:right" title="Stock price at expiry where this position stops making money (sold) or starts making money (bought)">Break-even</th><th style="text-align:right">Distance</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
     </section>`}).join("");
   $("summary").innerHTML=`<span class="pill bad"><i></i>${counts.bad} need attention</span><span class="pill warn"><i></i>${counts.warn} within 5%</span><span class="pill ok"><i></i>${counts.ok} safe</span>${covPill()}`;
@@ -553,7 +559,9 @@ function render(){
 let ac=null; function beep(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();[0,0.25].forEach(t=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.value=.12;o.connect(g);g.connect(ac.destination);o.start(ac.currentTime+t);o.stop(ac.currentTime+t+0.15)})}catch(e){}}
 
 /* ---------- events ---------- */
-var selPos=null;   // the position picked in the table or on the ladder; its label and row light up together
+var selPos=null;
+var LSIZE=+store.get("lsize",1)||1;   // per device: scales everything on the ladders
+$("lsize").value=String(LSIZE); $("lsize").onchange=()=>{LSIZE=+$("lsize").value;store.set("lsize",LSIZE);render()};   // the position picked in the table or on the ladder; its label and row light up together
 function pickPos(id,from){selPos=selPos===id?null:id;
   const home=selPos&&document.querySelector(`[data-mk="${selPos}"]`), svg=home&&home.closest("svg");
   document.querySelectorAll("[data-mk]").forEach(g=>g.setAttribute("class","mk"+(svg&&g.closest("svg")===svg?(g.dataset.mk===selPos?" sel":" dim"):"")));
@@ -1108,7 +1116,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-11-30.12";
+const APP_VERSION="2026-11-30.13";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
