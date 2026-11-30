@@ -110,7 +110,7 @@ button.stp.unfold{align-self:stretch;justify-content:center;font-size:1.1rem;pad
 .sstats em{font-style:normal;font-size:.78rem;color:var(--muted)}
 .earn{display:inline-block;font-size:.75rem;font-weight:500;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 9px;white-space:nowrap}
 .earn.soon{background:var(--warn-soft);color:var(--warn);border-color:transparent}
-.shead .earn{align-self:center}
+.shead .earn{align-self:center} .earn.ocred{color:var(--ok);font-weight:600}
 #checklist{margin-top:12px}
 .clist{border:1px solid var(--line);border-radius:10px;padding:12px 16px;background:var(--bg)}
 .clist .ctop{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
@@ -452,6 +452,10 @@ async function fetchEarnings(syms){
 const earnOf=s=>{const m=earnManual[s]; if(m&&dleft(m)>=0) return {date:m,src:"typed in"}; const c=earnCache[s]; return c&&c.date&&dleft(c.date)>=0?{date:c.date,src:"Finnhub"+(c.hour==="bmo"?", before the open":c.hour==="amc"?", after the close":"")}:null};
 function earnBadge(sym){const e=earnOf(sym); if(!e) return ""; const d=dleft(e.date);
   return `<span class="earn${d<=14?" soon":""}" title="Next earnings ${e.date} (${e.src})">Earnings ${shortDate(e.date)} · ${d===0?"today":d+"d"}</span>`}
+// premium collected on the open short positions of one stock (spreads count their net credit); longs are left out
+function openCredit(sym){const sh=positions.filter(p=>p.sym===sym&&p.side==="short"&&p.prem!=null&&dleft(p.exp)>=0); if(!sh.length) return "";
+  const t=sh.reduce((a,p)=>a+p.prem*100*p.qty,0);
+  return `<span class="earn ocred" title="Premium collected on ${sh.length} open short position${sh.length>1?"s":""}: the most you keep if they all expire worthless">Open credit +$${Math.round(t).toLocaleString("en-US")}</span>`}
 function schedule(){clearInterval(timer);timer=setInterval(fetchQuotes,every*1000)}
 const priceOf=s=>manual[s]??quotes[s]?.c??null;
 
@@ -530,6 +534,7 @@ function render(){
         ${q&&manual[sym]==null&&q.dp!=null?`<span class="chg ${q.dp>=0?"up":"dn"}">${q.dp>=0?"+":""}${q.dp.toFixed(2)}%</span>`:""}
         ${manual[sym]!=null?`<span class="manual">typed in</span>`:""}
         ${earnBadge(sym)}
+        ${openCredit(sym)}
         <span class="pill ${worst}"><i></i>${worst==="bad"?"Needs attention":worst==="warn"?"Getting close":worst==="ok"?"All safe":"–"}</span></div>
       ${ladderSVG(sym,list,px,W)}
       <div class="tbl"><table><thead><tr><th>Show</th><th>Position</th><th>Type</th><th style="text-align:right">Strike</th><th style="text-align:right">Qty</th><th>Expiry</th><th style="text-align:right">Left</th><th style="text-align:right">Premium</th><th style="text-align:right" title="Stock price at expiry where this position stops making money (sold) or starts making money (bought)">Break-even</th><th style="text-align:right">Distance</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -1088,7 +1093,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-11-30.6";
+const APP_VERSION="2026-11-30.7";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
