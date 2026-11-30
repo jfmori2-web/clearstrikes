@@ -468,9 +468,10 @@ function ladderSVG(sym,list,px,w){
   let lo=Math.min(...vals), hi=Math.max(...vals); const span=Math.max(hi-lo,lo*0.06); lo-=span*0.08; hi+=span*0.08;
   const X=v=>padL+(v-lo)/(hi-lo)*(w-padL-padR);
   const lab=p=>`${p.strike2?p.strike+"/"+p.strike2:p.strike} ${p.kind==="call"?"C":"P"} ×${p.qty} · ${dleft(p.exp)===0?"today":dleft(p.exp)+"d"}`;
-  // spreads that overlap get their own height, so their bars don't sit on top of each other
-  const sLvl={}, sMax={call:0,put:0}; ["call","put"].forEach(k=>{const ends=[];
-    vis.filter(p=>p.strike2&&p.kind===k).sort((a,b)=>Math.min(a.strike,a.strike2)-Math.min(b.strike,b.strike2)).forEach(p=>{const a=Math.min(p.strike,p.strike2),b=Math.max(p.strike,p.strike2);let l=0;while(ends[l]!=null&&a<=ends[l])l++;ends[l]=b;sLvl[p.id]=l;sMax[k]=Math.max(sMax[k],l)})});
+  // anything that overlaps (spreads, and single positions sitting inside a spread's range) gets its own height
+  const sLvl={}, sMax={call:0,put:0}, eps=(hi-lo)*9/Math.max(1,w-padL-padR); ["call","put"].forEach(k=>{const ends=[];
+    vis.filter(p=>p.kind===k).map(p=>({p,a:Math.min(p.strike,p.strike2||p.strike)-eps,b:Math.max(p.strike,p.strike2||p.strike)+eps})).sort((u,v)=>u.a-v.a||(v.b-v.a)-(u.b-u.a))
+      .forEach(({p,a,b})=>{let l=0;while(ends[l]!=null&&a<=ends[l])l++;ends[l]=b;sLvl[p.id]=l;sMax[k]=Math.max(sMax[k],l)})});
   const SG=16, upX=sMax.call*SG, dnX=sMax.put*SG;
   // stack labels in lanes so none overlap, then size the drawing to fit every lane
   const lanes={call:[],put:[]}, laneOf={}; let maxC=1,maxP=1;
@@ -492,12 +493,13 @@ function ladderSVG(sym,list,px,w){
     s+=`<g class="mk${selPos&&list.some(q=>q.id===selPos)?(selPos===p.id?" sel":" dim"):""}" data-mk="${p.id}" style="cursor:pointer">`;
     const ly=up?AX-30-upX-lane*22:AX+40+dnX+lane*22, by=up?AX-10-(sLvl[p.id]||0)*SG:AX+10+(sLvl[p.id]||0)*SG;
     if(p.strike2){const x2=X(p.strike2);s+=`<line x1="${Math.min(x,x2)}" x2="${Math.max(x,x2)}" y1="${by}" y2="${by}" stroke="${col}" stroke-width="5" stroke-linecap="round" opacity=".35"/>`;
-      if(by!==(up?AX-10:AX+10)) s+=`<line x1="${x}" x2="${x}" y1="${by}" y2="${up?AX-12:AX+12}" stroke="${col}" stroke-width="1" opacity=".5"/>`;
       s+=`<path d="M${x2-5},${by} l5,-5 l5,5 l-5,5 z" fill="var(--surface)" stroke="${col}" stroke-width="1.5"/>`}
     const ring=st==="bad"?"var(--bad)":st==="warn"?"var(--warn)":st==="ok"?"var(--ok)":"var(--muted)";
-    if(p.side==="short") s+= up?`<path d="M${x-7},${AX-17} h14 l-7,10 z" fill="${col}"/>`:`<path d="M${x-7},${AX+17} h14 l-7,-10 z" fill="${col}"/>`;
-    else s+=`<path d="M${x-6},${up?AX-12:AX+12} l6,-6 l6,6 l-6,6 z" fill="var(--surface)" stroke="${col}" stroke-width="2"/>`;
-    s+=`<line x1="${x}" x2="${x}" y1="${up?ly+4:AX+18}" y2="${up?AX-17:ly-12}" stroke="${col}" stroke-width="1" opacity=".5"/>`;
+    const sh=(sLvl[p.id]||0)*SG, mY=up?AX-sh:AX+sh;   // this marker's own height
+    if(sh) s+=`<line x1="${x}" x2="${x}" y1="${up?mY-7:AX+2}" y2="${up?AX-2:mY+7}" stroke="${col}" stroke-width="1" stroke-dasharray="2 2" opacity=".6"/>`;
+    if(p.side==="short") s+= up?`<path d="M${x-7},${mY-17} h14 l-7,10 z" fill="${col}"/>`:`<path d="M${x-7},${mY+17} h14 l-7,-10 z" fill="${col}"/>`;
+    else s+=`<path d="M${x-6},${up?mY-12:mY+12} l6,-6 l6,6 l-6,6 z" fill="var(--surface)" stroke="${col}" stroke-width="2"/>`;
+    s+=`<line x1="${x}" x2="${x}" y1="${up?ly+4:mY+18}" y2="${up?mY-17:ly-12}" stroke="${col}" stroke-width="1" opacity=".5"/>`;
     s+=`<g><rect x="${cx-hw}" y="${ly-12}" width="${2*hw}" height="17" rx="8" fill="var(--surface)" stroke="${p.side==="long"?"var(--line)":ring}" stroke-width="${p.side==="long"?1:2}"/><text x="${cx}" y="${ly}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--ink)">${txt}</text></g></g>`;
   });
   // price line
@@ -1106,7 +1108,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-11-30.11";
+const APP_VERSION="2026-11-30.12";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
