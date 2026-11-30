@@ -110,7 +110,7 @@ button.stp.unfold{align-self:stretch;justify-content:center;font-size:1.1rem;pad
 .sstats em{font-style:normal;font-size:.78rem;color:var(--muted)}
 .earn{display:inline-block;font-size:.75rem;font-weight:500;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 9px;white-space:nowrap}
 .earn.soon{background:var(--warn-soft);color:var(--warn);border-color:transparent}
-.shead .earn{align-self:center}
+.shead .earn{align-self:center} .earn.ocred{color:var(--ok);font-weight:600}
 #checklist{margin-top:12px}
 .clist{border:1px solid var(--line);border-radius:10px;padding:12px 16px;background:var(--bg)}
 .clist .ctop{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
@@ -207,7 +207,7 @@ table{width:100%;border-collapse:collapse;font-size:.85rem}
 th{font-weight:600;color:var(--muted);text-align:left;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle;font-variant-numeric:tabular-nums}
 tr:last-child td{border-bottom:none}
-tr.hidden td{opacity:.45}
+tr.hidden td{opacity:.45} tr[data-row]{cursor:pointer} tr.sel td{background:color-mix(in srgb,var(--price) 14%,transparent)} tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--price)} .mk{transition:opacity .15s} .mk.dim{opacity:.22} .mk.sel rect{stroke:var(--price);stroke-width:3}
 tr.expired td{opacity:.35;text-decoration:line-through}
 .num{text-align:right;font-family:var(--mono)}
 .tag{font-size:.66rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;padding:2px 6px;border-radius:4px;white-space:nowrap}
@@ -452,6 +452,10 @@ async function fetchEarnings(syms){
 const earnOf=s=>{const m=earnManual[s]; if(m&&dleft(m)>=0) return {date:m,src:"typed in"}; const c=earnCache[s]; return c&&c.date&&dleft(c.date)>=0?{date:c.date,src:"Finnhub"+(c.hour==="bmo"?", before the open":c.hour==="amc"?", after the close":"")}:null};
 function earnBadge(sym){const e=earnOf(sym); if(!e) return ""; const d=dleft(e.date);
   return `<span class="earn${d<=14?" soon":""}" title="Next earnings ${e.date} (${e.src})">Earnings ${shortDate(e.date)} · ${d===0?"today":d+"d"}</span>`}
+// premium collected on the open short positions of one stock that the ladder is showing (follows "Show expiring within" and the Show boxes) (spreads count their net credit); longs are left out
+function openCredit(sym){const sh=positions.filter(p=>p.sym===sym&&p.side==="short"&&p.prem!=null&&p.show&&dleft(p.exp)>=0&&dleft(p.exp)<=horizon); if(!sh.length) return "";
+  const t=sh.reduce((a,p)=>a+p.prem*100*p.qty,0);
+  return `<span class="earn ocred" title="Premium collected on ${sh.length} open short position${sh.length>1?"s":""}: the most you keep if they all expire worthless">Open credit +$${Math.round(t).toLocaleString("en-US")}</span>`}
 function schedule(){clearInterval(timer);timer=setInterval(fetchQuotes,every*1000)}
 const priceOf=s=>manual[s]??quotes[s]?.c??null;
 
@@ -467,7 +471,7 @@ function ladderSVG(sym,list,px,w){
   // spreads that overlap get their own height, so their bars don't sit on top of each other
   const sLvl={}, sMax={call:0,put:0}; ["call","put"].forEach(k=>{const ends=[];
     vis.filter(p=>p.strike2&&p.kind===k).sort((a,b)=>Math.min(a.strike,a.strike2)-Math.min(b.strike,b.strike2)).forEach(p=>{const a=Math.min(p.strike,p.strike2),b=Math.max(p.strike,p.strike2);let l=0;while(ends[l]!=null&&a<=ends[l])l++;ends[l]=b;sLvl[p.id]=l;sMax[k]=Math.max(sMax[k],l)})});
-  const SG=8, upX=sMax.call*SG, dnX=sMax.put*SG;
+  const SG=16, upX=sMax.call*SG, dnX=sMax.put*SG;
   // stack labels in lanes so none overlap, then size the drawing to fit every lane
   const lanes={call:[],put:[]}, laneOf={}; let maxC=1,maxP=1;
   [...vis].sort((a,b)=>a.strike-b.strike).forEach(p=>{const hw=lab(p).length*3.2+9,x=Math.min(Math.max(X(p.strike),hw+2),w-hw-2),L=lanes[p.kind];let lane=0;while(L[lane]!=null&&x-hw<L[lane]+6)lane++;L[lane]=x+hw;laneOf[p.id]=lane;if(p.kind==="call")maxC=Math.max(maxC,lane+1);else maxP=Math.max(maxP,lane+1)});
@@ -483,6 +487,7 @@ function ladderSVG(sym,list,px,w){
   [...vis].sort((a,b)=>a.strike-b.strike).forEach(p=>{
     const up=p.kind==="call", col=up?"var(--call)":"var(--put)", x=X(p.strike), st=state(p,px);
     const txt=lab(p), hw=txt.length*3.2+9, lane=laneOf[p.id], cx=Math.min(Math.max(x,hw+2),w-hw-2);
+    s+=`<g class="mk${selPos&&list.some(q=>q.id===selPos)?(selPos===p.id?" sel":" dim"):""}" data-mk="${p.id}" style="cursor:pointer">`;
     const ly=up?AX-30-upX-lane*22:AX+40+dnX+lane*22, by=up?AX-10-(sLvl[p.id]||0)*SG:AX+10+(sLvl[p.id]||0)*SG;
     if(p.strike2){const x2=X(p.strike2);s+=`<line x1="${Math.min(x,x2)}" x2="${Math.max(x,x2)}" y1="${by}" y2="${by}" stroke="${col}" stroke-width="5" stroke-linecap="round" opacity=".35"/>`;
       if(by!==(up?AX-10:AX+10)) s+=`<line x1="${x}" x2="${x}" y1="${by}" y2="${up?AX-12:AX+12}" stroke="${col}" stroke-width="1" opacity=".5"/>`;
@@ -491,7 +496,7 @@ function ladderSVG(sym,list,px,w){
     if(p.side==="short") s+= up?`<path d="M${x-7},${AX-17} h14 l-7,10 z" fill="${col}"/>`:`<path d="M${x-7},${AX+17} h14 l-7,-10 z" fill="${col}"/>`;
     else s+=`<path d="M${x-6},${up?AX-12:AX+12} l6,-6 l6,6 l-6,6 z" fill="var(--surface)" stroke="${col}" stroke-width="2"/>`;
     s+=`<line x1="${x}" x2="${x}" y1="${up?ly+4:AX+18}" y2="${up?AX-17:ly-12}" stroke="${col}" stroke-width="1" opacity=".5"/>`;
-    s+=`<g><rect x="${cx-hw}" y="${ly-12}" width="${2*hw}" height="17" rx="8" fill="var(--surface)" stroke="${p.side==="long"?"var(--line)":ring}" stroke-width="${p.side==="long"?1:2}"/><text x="${cx}" y="${ly}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--ink)">${txt}</text></g>`;
+    s+=`<g><rect x="${cx-hw}" y="${ly-12}" width="${2*hw}" height="17" rx="8" fill="var(--surface)" stroke="${p.side==="long"?"var(--line)":ring}" stroke-width="${p.side==="long"?1:2}"/><text x="${cx}" y="${ly}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--ink)">${txt}</text></g></g>`;
   });
   // price line
   if(px){const x=X(px);s+=`<line x1="${x}" x2="${x}" y1="10" y2="${H-8}" stroke="var(--price)" stroke-width="3"/><rect x="${x-34}" y="2" width="68" height="18" rx="4" fill="var(--price)"/><text x="${x}" y="15" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">${fmt(px)}</text>`}
@@ -511,7 +516,7 @@ function render(){
       const st=state(p,px), d=dist(p,px), dl=dleft(p.exp);
       const pill=`<span class="pill ${st==="hedge"||st==="nodata"?"neutral":st==="expired"?"neutral":st}"><i></i>${LBL[st]}</span>`;
       const hide=dl>horizon;
-      return `<tr class="${p.show&&!hide?"":"hidden"} ${st==="expired"?"expired":""}">
+      return `<tr data-row="${p.id}" class="${p.show&&!hide?"":"hidden"} ${st==="expired"?"expired":""} ${selPos===p.id?"sel":""}">
         <td><input type="checkbox" data-t="${p.id}" ${p.show?"checked":""} aria-label="Show on ladder"></td>
         <td>${p.label||"–"}</td>
         <td><span class="tag ${p.kind}">${p.side==="short"?"Sold":"Bought"} ${p.kind}</span></td>
@@ -530,6 +535,7 @@ function render(){
         ${q&&manual[sym]==null&&q.dp!=null?`<span class="chg ${q.dp>=0?"up":"dn"}">${q.dp>=0?"+":""}${q.dp.toFixed(2)}%</span>`:""}
         ${manual[sym]!=null?`<span class="manual">typed in</span>`:""}
         ${earnBadge(sym)}
+        ${openCredit(sym)}
         <span class="pill ${worst}"><i></i>${worst==="bad"?"Needs attention":worst==="warn"?"Getting close":worst==="ok"?"All safe":"–"}</span></div>
       ${ladderSVG(sym,list,px,W)}
       <div class="tbl"><table><thead><tr><th>Show</th><th>Position</th><th>Type</th><th style="text-align:right">Strike</th><th style="text-align:right">Qty</th><th>Expiry</th><th style="text-align:right">Left</th><th style="text-align:right">Premium</th><th style="text-align:right" title="Stock price at expiry where this position stops making money (sold) or starts making money (bought)">Break-even</th><th style="text-align:right">Distance</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -543,7 +549,17 @@ function render(){
 let ac=null; function beep(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();[0,0.25].forEach(t=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.value=.12;o.connect(g);g.connect(ac.destination);o.start(ac.currentTime+t);o.stop(ac.currentTime+t+0.15)})}catch(e){}}
 
 /* ---------- events ---------- */
+var selPos=null;   // the position picked in the table or on the ladder; its label and row light up together
+function pickPos(id,from){selPos=selPos===id?null:id;
+  const home=selPos&&document.querySelector(`[data-mk="${selPos}"]`), svg=home&&home.closest("svg");
+  document.querySelectorAll("[data-mk]").forEach(g=>g.setAttribute("class","mk"+(svg&&g.closest("svg")===svg?(g.dataset.mk===selPos?" sel":" dim"):"")));
+  document.querySelectorAll("tr[data-row]").forEach(r=>r.classList.toggle("sel",r.dataset.row===selPos));
+  if(!selPos) return; const el=from==="row"?document.querySelector(`[data-mk="${selPos}"]`):document.querySelector(`tr[data-row="${selPos}"]`);
+  if(el) el.scrollIntoView({block:"nearest",behavior:"smooth"})}
 document.addEventListener("click",e=>{
+  const mk=e.target.closest("[data-mk]"); if(mk){pickPos(mk.dataset.mk,"ladder");return}
+  const row=e.target.closest("tr[data-row]"); if(row&&!e.target.closest("input,button,[data-px]")){pickPos(row.dataset.row,"row");return}
+  if(selPos&&e.target.closest(".ladder")){pickPos(selPos);return}
   const del=e.target.closest("[data-del]"); if(del){positions=positions.filter(p=>p.id!==del.dataset.del);save();render();return}
   const pxEl=e.target.closest("[data-px]"); if(pxEl){const s=pxEl.dataset.px;const cur=priceOf(s)||"";
     const inp=document.createElement("input");inp.type="number";inp.step="0.01";inp.value=cur;inp.style.width="120px";inp.setAttribute("aria-label",s+" price");
@@ -1088,7 +1104,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-11-30.5";
+const APP_VERSION="2026-11-30.9";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
