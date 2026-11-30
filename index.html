@@ -475,7 +475,9 @@ function ladderSVG(sym,list,px,w){
   // stack labels in lanes so none overlap, then size the drawing to fit every lane
   const lanes={call:[],put:[]}, laneOf={}; let maxC=1,maxP=1;
   [...vis].sort((a,b)=>a.strike-b.strike).forEach(p=>{const hw=lab(p).length*3.2+9,x=Math.min(Math.max(X(p.strike),hw+2),w-hw-2),L=lanes[p.kind];let lane=0;while(L[lane]!=null&&x-hw<L[lane]+6)lane++;L[lane]=x+hw;laneOf[p.id]=lane;if(p.kind==="call")maxC=Math.max(maxC,lane+1);else maxP=Math.max(maxP,lane+1)});
-  AX=Math.max(96,66+(maxC-1)*22+8)+upX; H=AX+40+dnX+(maxP-1)*22+18;
+  // a side with nothing on it (no calls, or no puts) shrinks to just the room the axis and price tag need
+  const hasC=vis.some(p=>p.kind==="call"), hasP=vis.some(p=>p.kind==="put");
+  AX=hasC?Math.max(96,66+(maxC-1)*22+8)+upX:40; H=hasP?AX+40+dnX+(maxP-1)*22+18:AX+28;
   let s=`<svg class="ladder" viewBox="0 0 ${w} ${H}" role="img" aria-label="${sym} price ladder">`;
   // zones around price: 2% and 5%
   if(px) s+=bandsSVG(X,px,padL,w-padR,24,H-6);
@@ -1104,7 +1106,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-11-30.10";
+const APP_VERSION="2026-11-30.11";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
