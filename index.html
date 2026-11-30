@@ -207,7 +207,7 @@ table{width:100%;border-collapse:collapse;font-size:.85rem}
 th{font-weight:600;color:var(--muted);text-align:left;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle;font-variant-numeric:tabular-nums}
 tr:last-child td{border-bottom:none}
-tr.hidden td{opacity:.45} tr[data-row]{cursor:pointer} tr.sel td{background:color-mix(in srgb,var(--price) 14%,transparent)} tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--price)} .mk{transition:opacity .15s} .mk.dim{opacity:.22} .mk.sel rect{stroke:var(--price);stroke-width:3}
+tr.hidden td{opacity:.45} tr[data-row]{cursor:pointer} tr.sel td{background:color-mix(in srgb,var(--price) 14%,transparent)} tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--price)} .mk{transition:opacity .15s} body.compact .mk{cursor:default!important} .mk.dim{opacity:.22} .mk.sel rect{stroke:var(--price);stroke-width:3}
 tr.expired td{opacity:.35;text-decoration:line-through}
 .num{text-align:right;font-family:var(--mono)}
 .tag{font-size:.66rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;padding:2px 6px;border-radius:4px;white-space:nowrap}
@@ -557,7 +557,7 @@ function pickPos(id,from){selPos=selPos===id?null:id;
   if(!selPos) return; const el=from==="row"?document.querySelector(`[data-mk="${selPos}"]`):document.querySelector(`tr[data-row="${selPos}"]`);
   if(el) el.scrollIntoView({block:"nearest",behavior:"smooth"})}
 document.addEventListener("click",e=>{
-  const mk=e.target.closest("[data-mk]"); if(mk){pickPos(mk.dataset.mk,"ladder");return}
+  const mk=e.target.closest("[data-mk]"); if(mk){if(!document.body.classList.contains("compact"))pickPos(mk.dataset.mk,"ladder");return}
   const row=e.target.closest("tr[data-row]"); if(row&&!e.target.closest("input,button,[data-px]")){pickPos(row.dataset.row,"row");return}
   if(selPos&&e.target.closest(".ladder")){pickPos(selPos);return}
   const del=e.target.closest("[data-del]"); if(del){positions=positions.filter(p=>p.id!==del.dataset.del);save();render();return}
@@ -606,9 +606,9 @@ let rt;window.addEventListener("resize",()=>{clearTimeout(rt);rt=setTimeout(rend
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)fetchQuotes()});
 
 if(!key){$("settingsPanel").open=true}
-let compact=store.get("compact",false);
+let compact=store.get("compact",false); if(compact)selPos=null;
 function applyCompact(){document.body.classList.toggle("compact",compact);document.body.classList.toggle("haskey",!!key);$("compactBtn").setAttribute("aria-pressed",compact);$("compactBtn").textContent=compact?"Full view":"Compact view"}
-$("compactBtn").onclick=()=>{compact=!compact;store.set("compact",compact);applyCompact();render()};
+$("compactBtn").onclick=()=>{compact=!compact;if(compact)selPos=null;store.set("compact",compact);applyCompact();render()};
 applyCompact();
 /* ---------- STRATEGIES: starting list from the Nov 27 export. After that they live in the synced list (Sunday paste + edits on the cards) ---------- */
 const DEFAULT_ASOF="Nov 27, 2026";
@@ -1104,7 +1104,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-11-30.9";
+const APP_VERSION="2026-11-30.10";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
