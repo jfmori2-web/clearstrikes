@@ -198,6 +198,8 @@ body.compact .steps,body.compact .plan,body.compact .sx{display:none}
 .fold{border:0;background:none;color:var(--muted);font-size:1.2rem;line-height:1;cursor:pointer;padding:2px 4px;align-self:center;transition:transform .15s}
 .fold:hover{color:var(--ink)} .stock.folded .fold{transform:rotate(-90deg)}
 .stock.folded svg.ladder,.stock.folded .tbl{display:none!important}
+.spk{border:0;background:none;cursor:pointer;font-size:1.05rem;line-height:1;padding:2px 4px;align-self:center}
+.spk{color:var(--ink)} .spk svg{width:24px;height:24px;display:block} .spk.off{color:var(--muted);opacity:.75} #speakEvery:disabled{opacity:.5}
 .tk{font-family:var(--display);font-weight:700;font-size:1.9rem;letter-spacing:.02em}
 .px{font-family:var(--display);font-weight:700;font-size:2.2rem;color:var(--price);font-variant-numeric:tabular-nums;cursor:pointer;border-bottom:1px dashed transparent}
 .px:hover{border-bottom-color:var(--price)}
@@ -254,6 +256,8 @@ body:not(.no-bands) .tin{display:none}
           <option value="9999">All</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option><option value="180">6 months</option>
         </select></label>
       <label class="chk"><input type="checkbox" id="sound"> Beep when something turns red</label>
+      <label class="chk"><input type="checkbox" id="speak"> Read prices aloud</label>
+      <select id="speakEvery" aria-label="How often to read prices aloud"><option value="1">every 1 min</option><option value="2">every 2 min</option><option value="5">every 5 min</option><option value="10">every 10 min</option><option value="15">every 15 min</option><option value="30">every 30 min</option><option value="60">every 60 min</option></select>
       <div class="seg" role="group" aria-label="Screen"><button class="btn" id="vPos" aria-pressed="true">Positions</button><button class="btn" id="vStrat" aria-pressed="false">Strategies</button><button class="btn" id="vRisk" aria-pressed="false">Risk</button></div>
       <button class="btn" id="compactBtn" aria-pressed="false">Compact view</button>
       <button class="btn primary" id="refresh">Refresh now</button>
@@ -367,6 +371,11 @@ const DISP_KEYS=[["steps","5% steps from the price (Positions)"],["bands","2% an
   ["credit","Open credit badge"],["earn","Earnings badge"],["legend","Legend (colours and symbols)"],["pills","Status pills"],["cov","Coverage pill"],["history","Roll history on strategy cards"]];
 var DISP=Object.assign(Object.fromEntries(DISP_KEYS.map(([k])=>[k,k!=="legend"&&k!=="tints"])),store.get("disp",{}));
 if(!store.get("tintsOff1",false)){DISP.tints=false;store.set("disp",DISP);store.set("tintsOff1",true)} // one-time: switch side tints off (can still be turned on in Settings → Display)
+// line speaker icons (outline, drawn in the text colour so they follow light/dark and themes)
+var SPK_SVG=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+var SPK_ON=SPK_SVG('<path d="M15 8a5 5 0 0 1 0 8"/><path d="M17.7 5a9 9 0 0 1 0 14"/><path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"/>');
+var SPK_OFF=SPK_SVG('<path d="M15 8a5 5 0 0 1 1.912 4.934m-1.377 2.602a5 5 0 0 1 -.535 .464"/><path d="M17.7 5a9 9 0 0 1 2.362 11.086m-1.676 2.299a9 9 0 0 1 -.686 .615"/><path d="M9.069 5.054l.431 -.554a.8 .8 0 0 1 1.5 .5v2m0 4v8a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l1.294 -1.664"/><path d="M3 3l18 18"/>');
+var speakOn=store.get("speakOn",false), speakEvery=store.get("speakEvery",5), speakMuted=new Set(store.get("speakMuted",[])), speakTimer=null;   // spoken prices (this device)
 var folded=new Set(store.get("folded",[]));   // Positions stock cards you collapsed (remembered on this device)
 function applyDisp(){DISP_KEYS.forEach(([k])=>document.body.classList.toggle("no-"+k,!DISP[k]))}
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -560,7 +569,7 @@ function render(){
         <td>${pill}</td>
         <td><button class="x" data-del="${p.id}" title="Remove this position" aria-label="Remove">✕</button></td></tr>`}).join("");
     return `<section class="stock ${worst==="bad"?"bad":""}${folded.has(sym)?" folded":""}">
-      <div class="shead"><button type="button" class="fold" data-fold="${sym}" aria-expanded="${!folded.has(sym)}" aria-label="${folded.has(sym)?"Expand":"Collapse"} ${sym}" title="${folded.has(sym)?"Expand":"Collapse"}">▾</button>${LOGOS[sym]?`<img class="slogo" src="${LOGOS[sym]}" alt="">`:""}<span class="tk">${sym}</span>
+      <div class="shead"><button type="button" class="fold" data-fold="${sym}" aria-expanded="${!folded.has(sym)}" aria-label="${folded.has(sym)?"Expand":"Collapse"} ${sym}" title="${folded.has(sym)?"Expand":"Collapse"}">▾</button>${LOGOS[sym]?`<img class="slogo" src="${LOGOS[sym]}" alt="">`:""}<span class="tk">${sym}</span>${speakOn?`<button type="button" class="spk${speakMuted.has(sym)?" off":""}" data-spk="${sym}" aria-pressed="${!speakMuted.has(sym)}" title="${speakMuted.has(sym)?"Read "+sym+" aloud":"Stop reading "+sym+" aloud"}">${speakMuted.has(sym)?SPK_OFF:SPK_ON}</button>`:""}
         <span class="px" data-px="${sym}" title="Click to type a price">${px?fmt(px):"enter price"}</span>
         ${q&&manual[sym]==null&&q.dp!=null?`<span class="chg ${q.dp>=0?"up":"dn"}">${q.dp>=0?"+":""}${q.dp.toFixed(2)}%</span>`:""}
         ${manual[sym]!=null?`<span class="manual">typed in</span>`:""}
@@ -597,6 +606,7 @@ function pickPos(id,from){selPos=selPos===id?null:id;
   if(!selPos) return; const el=from==="row"?document.querySelector(`[data-mk="${selPos}"]`):document.querySelector(`tr[data-row="${selPos}"]`);
   if(el) el.scrollIntoView({block:"nearest",behavior:"smooth"})}
 document.addEventListener("click",e=>{
+  const spk=e.target.closest("[data-spk]"); if(spk){const s=spk.dataset.spk;speakMuted.has(s)?speakMuted.delete(s):speakMuted.add(s);store.set("speakMuted",[...speakMuted]);render();return}
   const fb=e.target.closest("[data-fold]"); if(fb){const s=fb.dataset.fold;folded.has(s)?folded.delete(s):folded.add(s);store.set("folded",[...folded]);render();return}
   const mk=e.target.closest("[data-mk]"); if(mk){if(!document.body.classList.contains("compact"))pickPos(mk.dataset.mk,"ladder");return}
   const row=e.target.closest("tr[data-row]"); if(row&&!e.target.closest("input,button,[data-px]")){pickPos(row.dataset.row,"row");return}
@@ -610,6 +620,20 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("change",e=>{const t=e.target.closest("[data-t]");if(t){const p=positions.find(p=>p.id===t.dataset.t);if(p){p.show=t.checked;save(false);render()}}});
 $("refresh").onclick=()=>{if(sound)beep.warm=true;fetchQuotes()};
+/* spoken prices: the device's own voice reads each ticker's price (master switch + a speaker button per ticker) */
+var SAY_NAME={TSLA:"Tesla",NVDA:"Nvidia",SPCX:"SpaceX",AAPL:"Apple",MSFT:"Microsoft",AMZN:"Amazon",GOOGL:"Google",GOOG:"Google",META:"Meta",AMD:"A M D",PLTR:"Palantir",NFLX:"Netflix",SPY:"S P Y",QQQ:"Q Q Q"};
+function speakPrices(){if(!speakOn||!("speechSynthesis" in window))return;
+  const syms=[...new Set(positions.map(p=>p.sym))].filter(s=>!speakMuted.has(s)&&priceOf(s)); if(!syms.length)return;
+  const text=syms.map(s=>{const v=priceOf(s),d=Math.floor(v),c=Math.round((v-d)*100),q=quotes[s];
+    const ch=q&&manual[s]==null&&q.dp!=null?`, ${q.dp>=0?"up":"down"} ${Math.abs(q.dp).toFixed(1)} percent`:"";
+    return `${SAY_NAME[s]||s.split("").join(" ")}, ${d} dollars${c?" and "+c+(c===1?" cent":" cents"):""}${ch}.`}).join(" ");
+  speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(text); u.lang="en-US"; speechSynthesis.speak(u)}
+function scheduleSpeak(){clearInterval(speakTimer);speakTimer=speakOn?setInterval(speakPrices,speakEvery*60000):null}
+$("speak").checked=speakOn;
+$("speak").onchange=e=>{speakOn=e.target.checked;store.set("speakOn",speakOn);if($("speakEvery"))$("speakEvery").disabled=!speakOn;scheduleSpeak();render();if(speakOn)speakPrices();else if("speechSynthesis" in window)speechSynthesis.cancel()};
+if($("speakEvery")){$("speakEvery").value=speakEvery;$("speakEvery").disabled=!speakOn;
+  $("speakEvery").onchange=e=>{speakEvery=+e.target.value;store.set("speakEvery",speakEvery);scheduleSpeak()}}
+scheduleSpeak();
 $("sound").onchange=e=>{sound=e.target.checked;store.set("sound",sound);if(sound){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)()}catch(x){}}};
 $("horizon").onchange=e=>{horizon=+e.target.value;store.set("horizon",horizon);render()};
 $("every").onchange=e=>{every=+e.target.value;store.set("every",every);schedule()};
@@ -1182,7 +1206,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-12-02.11";
+const APP_VERSION="2026-12-02.15";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
