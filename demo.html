@@ -258,6 +258,7 @@ label:has(#key),#saveKey,label:has(#pass),#savePass,#pushNow,.form:has(#alertOn)
       <label class="chk"><input type="checkbox" id="sound"> Beep when something turns red</label>
       <div class="seg" role="group" aria-label="Screen"><button class="btn" id="vPos" aria-pressed="true">Positions</button><button class="btn" id="vStrat" aria-pressed="false">Strategies</button><button class="btn" id="vRisk" aria-pressed="false">Risk</button></div>
       <button class="btn" id="compactBtn" aria-pressed="false">Compact view</button>
+      <button class="btn" id="resetDemo" title="Put the demo back to its starting positions and strategies">Reset demo</button>
       <button class="btn primary" id="refresh">Refresh now</button>
     </div>
   </header>
@@ -304,7 +305,7 @@ label:has(#key),#saveKey,label:has(#pass),#savePass,#pushNow,.form:has(#alertOn)
     <summary>Settings and Sunday update</summary>
     <div class="dropzone" id="dropzone" role="button" tabindex="0"><b>Drop your Wealthsimple export here</b><span>or tap to choose the file · activity export, full range from Sep 19</span></div>
     <input type="file" id="impFile" accept=".csv,text/csv" hidden>
-    <div class="form" style="margin:8px 0 14px"><button class="btn" id="undoImp" type="button" hidden>Undo last import</button></div>
+    <div class="form" style="margin:8px 0 14px"><button class="btn" id="sampleExp" type="button" title="A made-up Wealthsimple activity export that matches the demo, with a few new trades from today">Download sample export</button><button class="btn" id="undoImp" type="button" hidden>Undo last import</button><span class="status" id="sampleMsg"></span></div>
     <div class="form">
       <label>Finnhub key<input type="password" id="key" style="width:330px" autocomplete="off"></label>
       <button class="btn" id="saveKey" type="button">Save key</button>
@@ -1185,7 +1186,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-12-02.11";
+const APP_VERSION="2026-12-02.12";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
@@ -1260,6 +1261,38 @@ const APP_VERSION="2026-12-02.11";
   window.addEventListener("pagehide",show);
   paint();
 })();
+
+/* ---------- DEMO: a sample Wealthsimple export to drag onto the drop zone, and a reset ----------
+   The export rebuilds today's demo positions (opened in Oct/Nov, before the last import), then adds
+   today's new trades: an SPCX put roll, a TSLA put-spread roll and a new NVDA short put. */
+const DEMO_LAST_IMPORT="2026-11-27 23:59:59";
+function sampleExport(){
+  const today=_iso(new Date()), rows=[], H="activity_type,activity_sub_type,symbol,quantity,unit_price,commission,net_cash_amount,currency,effective_date,effective_time,description";
+  const sym=(s,kind,strike,exp)=>`${s} ${exp.slice(2,4)}${exp.slice(5,7)}${exp.slice(8,10)}${kind==="call"?"C":"P"}${String(Math.round(strike*1000)).padStart(8,"0")}`;
+  const add=(date,time,s,kind,strike,exp,q,price,type="Trade")=>{const net=Math.round(-q*price*100*100)/100;
+    rows.push([type,q<0?"SELL":"BUY",sym(s,kind,strike,exp),q,price.toFixed(2),0,net.toFixed(2),"USD",date,time,`${q<0?"Sold":"Bought"} ${Math.abs(q)} ${s} ${exp} ${strike} ${kind}`].join(","))};
+  rows.push(["MoneyMovement","DEPOSIT","","","","",100000,"USD","2026-09-19","09:00:00","Deposit"].join(","));
+  DEFAULT_POS.forEach((p,i)=>{const d=`2026-11-${String(3+i*2).padStart(2,"0")}`, t="10:00:00", s=p.side==="short"?-1:1;
+    if(p.strike2){add(d,t,p.sym,p.kind,p.strike,p.exp,-p.qty,p.prem+1);add(d,"10:00:05",p.sym,p.kind,p.strike2,p.exp,p.qty,1)}
+    else add(d,t,p.sym,p.kind,p.strike,p.exp,s*p.qty,p.prem)});
+  // today: roll the SPCX $125 puts down and out
+  add(today,"10:31:00","SPCX","put",125,FRI(1),2,0.35); add(today,"10:31:20","SPCX","put",122,FRI(4),-2,1.95);
+  // today: roll the TSLA $385/$370 put spreads out three weeks, down to $380/$365
+  add(today,"11:05:00","TSLA","put",385,FRI(2),3,6.10); add(today,"11:05:10","TSLA","put",370,FRI(2),-3,2.20);
+  add(today,"11:05:40","TSLA","put",380,FRI(5),-3,9.40); add(today,"11:05:50","TSLA","put",365,FRI(5),3,5.30);
+  // today: a brand-new NVDA short put (the import asks which card it belongs to)
+  add(today,"13:45:00","NVDA","put",155,FRI(4),-1,2.40);
+  return H+"\n"+rows.join("\n")+"\n";
+}
+$("sampleExp").onclick=()=>{const b=new Blob([sampleExport()],{type:"text/csv"}),a=document.createElement("a");
+  a.href=URL.createObjectURL(b);a.download=`wealthsimple-activity-demo-${_iso(new Date())}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  $("sampleMsg").textContent="Saved to your Downloads. Drag it onto the box above."};
+$("resetDemo").onclick=()=>{
+  positions=DEFAULT_POS.map(norm);strats=DEFAULT_STRATS.map(nstrat);stratsAsof=DEFAULT_ASOF;stratsEdited="";editing=null;
+  lastImport=DEMO_LAST_IMPORT;store.set("lastImport",lastImport);store.set("undoImport",null);paintUndo();
+  for(const k in manual) delete manual[k]; riskOrder={};store.set("riskOrder",riskOrder);
+  $("impBox").hidden=true;$("checklist").hidden=true;$("jsonMsg").textContent="";$("sampleMsg").textContent="";
+  save();fetchQuotes();$("stamp").textContent="Demo reset to its starting positions · "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"})};
 
 /* ---------- ALERTS: push notifications from the jmoney-alerts Worker (checks once a minute while the market is open) ---------- */
 var ALERT_URL="https://jmoney-alerts.jfmori.workers.dev/";
