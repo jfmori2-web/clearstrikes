@@ -17,7 +17,7 @@
 /* Layout: one horizontal price ladder per stock (live price line moving through your strikes), each with its position list underneath */
 :root{
   --bg:#F3F5F8; --surface:#FFFFFF; --ink:#141A23; --muted:#5D6878; --line:#D9DFE8;
-  --call:#2563EB; --call-soft:#E3ECFE; --put:#9333EA; --put-soft:#F1E6FD;
+  --call:#2563EB; --call-soft:#E3ECFE; --put:#9333EA; --put-soft:#F1E6FD; --put-tint:#C026D3;
   --price:#E0661B; --ok:#16A34A; --ok-soft:#DCFCE7; --warn:#CA8A04; --warn-soft:#FEF3C7; --bad:#DC2626; --bad-soft:#FEE2E2; --band-warn:#FEF3C7; --band-bad:#FEE2E2; --band-edge:.35;
   --display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
   --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -27,11 +27,11 @@
 /* dark colours: follow the phone/Mac setting unless the moon/sun button picked one (saved per device) */
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#0F131A; --surface:#171D27; --ink:#E8EDF4; --muted:#93A0B3; --line:#2A3342;
-  --call:#6E9BFF; --call-soft:#1B2A4A; --put:#C28BFF; --put-soft:#2F2147;
+  --call:#6E9BFF; --call-soft:#1B2A4A; --put:#C28BFF; --put-soft:#2F2147; --put-tint:#E879F9;
   --price:#FF8A3D; --ok:#4ADE80; --ok-soft:#123222; --warn:#FACC15; --warn-soft:#3A3010; --bad:#F87171; --bad-soft:#3D1717; --band-warn:rgba(250,204,21,.13); --band-bad:rgba(248,113,113,.22); --band-edge:.4; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0F131A; --surface:#171D27; --ink:#E8EDF4; --muted:#93A0B3; --line:#2A3342;
-  --call:#6E9BFF; --call-soft:#1B2A4A; --put:#C28BFF; --put-soft:#2F2147;
+  --call:#6E9BFF; --call-soft:#1B2A4A; --put:#C28BFF; --put-soft:#2F2147; --put-tint:#E879F9;
   --price:#FF8A3D; --ok:#4ADE80; --ok-soft:#123222; --warn:#FACC15; --warn-soft:#3A3010; --bad:#F87171; --bad-soft:#3D1717; --band-warn:rgba(250,204,21,.13); --band-bad:rgba(248,113,113,.22); --band-edge:.4; color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0}
@@ -720,7 +720,7 @@ function pctSVG(X,px,L,R,y1,y2,ly){let o=""; if(!DISP.steps) return o;const xp=X
    hides while the 2%/5% band fill shows, so the tint never changes the bands' colour */
 function tintSVG(X,px,L,R,y,h){if(h<=0)return "";const x=v=>Math.min(R,Math.max(L,X(v))),a=x(px*.95),p=x(px),b=x(px*1.05);
   const r=(u,v,c,k)=>v>u?`<rect x="${u}" y="${y}" width="${v-u}" height="${h}" fill="var(--${c})" opacity=".07" class="tint${k?" tin":""}"/>`:"";
-  return r(L,a,"put")+r(a,p,"put",1)+r(p,b,"call",1)+r(b,R,"call");}
+  return r(L,a,"put-tint")+r(a,p,"put-tint",1)+r(p,b,"call",1)+r(b,R,"call");}
 function bandsSVG(X,px,L,R,y1,y2){
   const n=++bandN, W="bw"+n, B="bb"+n; // each ladder gets its own gradient names (a hidden screen's copies don't render)
   const x=v=>Math.min(R,Math.max(L,X(v))), r5a=x(px*.95),r2a=x(px*.98),r2b=x(px*1.02),r5b=x(px*1.05);
@@ -1154,7 +1154,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-12-02.4";
+const APP_VERSION="2026-12-02.5";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
