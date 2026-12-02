@@ -228,6 +228,9 @@ textarea{width:100%;min-height:120px;font-family:var(--mono);font-size:.78rem;ba
 body.no-bands .bandfill,body.no-bands .bandline,body.no-tints .tint,body.no-credit .ocred,body.no-earn .earn:not(.ocred),
 body.no-pills #summary .pill:not(.covpill),body.no-cov .covpill,body.no-history .steps,
 body.no-legend .legend .lg{display:none!important}
+body:not(.no-bands) .tin{display:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) body .tin{display:inline}}
+:root[data-theme="dark"] body .tin{display:inline}
 .dispgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 16px;margin-top:6px}
 .dispgrid label{display:flex!important;flex-direction:row!important;align-items:center;justify-content:flex-start;text-align:left;gap:8px;font-size:14px}
 </style>
@@ -498,9 +501,7 @@ function ladderSVG(sym,list,px,w){
   // zones around price: 2% and 5%
   if(px) s+=bandsSVG(X,px,padL,w-padR,24,HB-6)+pctSVG(X,px,padL,w-padR,24,HB-6,HB+5);
   // light side tints: the puts' colour left of the price, the calls' colour right of it
-  if(px){const xp=Math.min(Math.max(X(px),padL),w-padR);
-    s+=`<rect x="${padL}" y="24" width="${Math.max(0,xp-padL)}" height="${Math.max(0,HB-30)}" fill="var(--put)" opacity=".07" class="tint"/>`;
-    s+=`<rect x="${xp}" y="24" width="${Math.max(0,w-padR-xp)}" height="${Math.max(0,HB-30)}" fill="var(--call)" opacity=".07" class="tint"/>`}
+  if(px) s+=tintSVG(X,px,padL,w-padR,24,HB-30);
   // axis + ticks
   s+=`<line x1="${padL}" x2="${w-padR}" y1="${AX}" y2="${AX}" stroke="var(--line)" stroke-width="2"/>`; if(px) s+=bandLineSVG(X,px,padL,w-padR,AX);
   const step=[1,2,5,10,20,25,50,100].find(k=>(hi-lo)/k<=Math.max(4,Math.floor(w/90)))||100;
@@ -716,6 +717,11 @@ function pctSVG(X,px,L,R,y1,y2,ly){let o=""; if(!DISP.steps) return o;const xp=X
     if(Math.abs(k)>1&&k%every===0)o+=`<line x1="${x}" x2="${x}" y1="${y1}" y2="${y2}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="1 4" opacity=".55"/>`;
     if(k%every===0)o+=`<text x="${x}" y="${ly}" text-anchor="middle" font-size="9" font-weight="600" fill="var(--muted)" opacity=".85">${k>0?"+":"−"}${Math.abs(k*5)}%</text>`}
   return o}
+/* side tints: puts' colour left of the price, calls' colour right. The part inside ±5% (class "tin")
+   hides while the 2%/5% band fill shows, so the tint never changes the bands' colour */
+function tintSVG(X,px,L,R,y,h){if(h<=0)return "";const x=v=>Math.min(R,Math.max(L,X(v))),a=x(px*.95),p=x(px),b=x(px*1.05);
+  const r=(u,v,c,k)=>v>u?`<rect x="${u}" y="${y}" width="${v-u}" height="${h}" fill="var(--${c})" opacity=".07" class="tint${k?" tin":""}"/>`:"";
+  return r(L,a,"put")+r(a,p,"put",1)+r(p,b,"call",1)+r(b,R,"call");}
 function bandsSVG(X,px,L,R,y1,y2){
   const n=++bandN, W="bw"+n, B="bb"+n; // each ladder gets its own gradient names (a hidden screen's copies don't render)
   const x=v=>Math.min(R,Math.max(L,X(v))), r5a=x(px*.95),r2a=x(px*.98),r2b=x(px*1.02),r5b=x(px*1.05);
@@ -754,8 +760,7 @@ function stratSVG(s,px){
   let o=`<svg class="ladder" viewBox="0 0 ${w} ${H}" role="img" aria-label="${s.sym} ${s.name}">`;
   // same 5% (yellow) and 2% (red) bands around the price as the Positions ladders
   if(px) o+=bandsSVG(X,px,padL,w-padR,18,HB-4);
-  if(px){const xp=Math.min(Math.max(X(px),padL),w-padR);   // light side tints: puts' colour left of the price, calls' colour right
-    o+=`<rect x="${padL}" y="18" width="${Math.max(0,xp-padL)}" height="${HB-22}" fill="var(--put)" opacity=".07" class="tint"/><rect x="${xp}" y="18" width="${Math.max(0,w-padR-xp)}" height="${HB-22}" fill="var(--call)" opacity=".07" class="tint"/>`}
+  if(px) o+=tintSVG(X,px,padL,w-padR,18,HB-22);   // light side tints: puts' colour left of the price, calls' colour right
   o+=`<line x1="${padL}" x2="${w-padR}" y1="${AX}" y2="${AX}" stroke="var(--line)" stroke-width="2"/>`; if(px) o+=bandLineSVG(X,px,padL,w-padR,AX);
   const step=[1,2,5,10,20,25,50,100].find(k=>(hi-lo)/k<=6)||100;
   for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step){const x=X(v);o+=`<text x="${x}" y="${AX+14}" text-anchor="middle" font-size="10" fill="var(--muted)">${v}</text>`}
@@ -1150,7 +1155,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-12-02.2";
+const APP_VERSION="2026-12-02.4";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
