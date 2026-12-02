@@ -364,8 +364,8 @@ const store={get(k,d){try{const v=localStorage.getItem(LS+"."+k);return v==null?
 // Display switches (Settings → Display), remembered per device
 const DISP_KEYS=[["steps","5% steps from the price (Positions)"],["bands","2% and 5% bands"],["tints","Side tints (purple puts, blue calls)"],["be","Break-even lines on strategy ladders"],
   ["credit","Open credit badge"],["earn","Earnings badge"],["legend","Legend (colours and symbols)"],["pills","Status pills"],["cov","Coverage pill"],["history","Roll history on strategy cards"]];
-var DISP=Object.assign(Object.fromEntries(DISP_KEYS.map(([k])=>[k,k!=="legend"])),store.get("disp",{}));
-if(!store.get("tintsOn1",false)){DISP.tints=true;store.set("disp",DISP);store.set("tintsOn1",true)} // one-time: switch side tints on (can still be turned off in Settings → Display)
+var DISP=Object.assign(Object.fromEntries(DISP_KEYS.map(([k])=>[k,k!=="legend"&&k!=="tints"])),store.get("disp",{}));
+if(!store.get("tintsOff1",false)){DISP.tints=false;store.set("disp",DISP);store.set("tintsOff1",true)} // one-time: switch side tints off (can still be turned on in Settings → Display)
 function applyDisp(){DISP_KEYS.forEach(([k])=>document.body.classList.toggle("no-"+k,!DISP[k]))}
 const uid=()=>Math.random().toString(36).slice(2,9);
 const norm=p=>({id:p.id||uid(),sym:String(p.sym).toUpperCase(),kind:p.kind==="put"?"put":"call",side:p.side==="long"?"long":"short",
@@ -1148,7 +1148,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-12-02.1";
+const APP_VERSION="2026-12-02.2";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
