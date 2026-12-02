@@ -68,7 +68,7 @@ label.chk{display:inline-flex;gap:6px;align-items:center;cursor:pointer;color:va
 .stock.bad{border-color:var(--bad);box-shadow:0 0 0 2px var(--bad-soft)}
 .shead{display:flex;flex-wrap:wrap;align-items:baseline;gap:14px}
 body.compact .tbl,body.compact .foot,body.compact .legend>span:not(#stamp):not(#sync),body.compact .expl{display:none}
-body.compact.haskey details.panel{display:none}
+body.compact.haskey details.panel:not(#settingsPanel){display:none}
 body.compact .stock{padding:10px 14px 6px;gap:4px}
 body.compact #stocks{gap:10px!important}
 #compactBtn[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -226,7 +226,7 @@ textarea{width:100%;min-height:120px;font-family:var(--mono);font-size:.78rem;ba
 /* Display switches */
 body.no-bands .bandfill,body.no-bands .bandline,body.no-tints .tint,body.no-credit .ocred,body.no-earn .earn:not(.ocred),
 body.no-pills #summary .pill:not(.covpill),body.no-cov .covpill,body.no-history .steps,
-body.no-legend .legend .lg{display:none!important}
+body.no-legend .legend .lg,body.no-bubbles .bub,body.no-puts .k-put,body.no-calls .k-call,body.no-spreads .spr{display:none!important}
 .dispgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 16px;margin-top:6px}
 .dispgrid label{display:flex!important;flex-direction:row!important;align-items:center;justify-content:flex-start;text-align:left;gap:8px;font-size:14px}
 /* demo: no sync, no key, no alerts */
@@ -363,7 +363,8 @@ const store={get(k,d){try{const v=localStorage.getItem(LS+"."+k);return v==null?
              set(k,v){try{localStorage.setItem(LS+"."+k,JSON.stringify(v))}catch(e){}}};
 // Display switches (Settings → Display), remembered per device
 const DISP_KEYS=[["steps","5% steps from the price (Positions)"],["bands","2% and 5% bands"],["tints","Side tints (purple puts, blue calls)"],["be","Break-even lines on strategy ladders"],
-  ["credit","Open credit badge"],["earn","Earnings badge"],["legend","Legend (colours and symbols)"],["pills","Status pills"],["cov","Coverage pill"],["history","Roll history on strategy cards"]];
+  ["credit","Open credit badge"],["earn","Earnings badge"],["legend","Legend (colours and symbols)"],["pills","Status pills"],["cov","Coverage pill"],["history","Roll history on strategy cards"],
+  ["bubbles","Label bubbles on the ladders"],["puts","Put strikes"],["calls","Call strikes"],["spreads","Spreads"]];
 var DISP=Object.assign(Object.fromEntries(DISP_KEYS.map(([k])=>[k,k!=="legend"&&k!=="tints"])),store.get("disp",{}));
 if(!store.get("tintsOff1",false)){DISP.tints=false;store.set("disp",DISP);store.set("tintsOff1",true)} // one-time: switch side tints off (can still be turned on in Settings → Display)
 function applyDisp(){DISP_KEYS.forEach(([k])=>document.body.classList.toggle("no-"+k,!DISP[k]))}
@@ -519,7 +520,7 @@ function ladderSVG(sym,list,px,w){
   [...vis].sort((a,b)=>a.strike-b.strike).forEach(p=>{
     const up=p.kind==="call", col=up?"var(--call)":"var(--put)", x=X(p.strike), st=state(p,px);
     const txt=lab(p), hw=txt.length*3.2+9, lane=laneOf[p.id], cx=Math.min(Math.max(x,hw+2),w-hw-2);
-    s+=`<g class="mk${selPos&&list.some(q=>q.id===selPos)?(selPos===p.id?" sel":" dim"):""}" data-mk="${p.id}" style="cursor:pointer">`;
+    s+=`<g class="mk ${p.strike2?"spr":"k-"+p.kind}${selPos&&list.some(q=>q.id===selPos)?(selPos===p.id?" sel":" dim"):""}" data-mk="${p.id}" style="cursor:pointer">`;
     const ly=up?AX-30-upX-lane*22:AX+40+dnX+lane*22, by=up?AX-10-(sLvl[p.id]||0)*SG:AX+10+(sLvl[p.id]||0)*SG;
     if(p.strike2){const x2=X(p.strike2);s+=`<line x1="${Math.min(x,x2)}" x2="${Math.max(x,x2)}" y1="${by}" y2="${by}" stroke="${col}" stroke-width="5" stroke-linecap="round" opacity=".35"/>`;
       s+=`<path d="M${x2-5},${by} l5,-5 l5,5 l-5,5 z" fill="var(--surface)" stroke="${col}" stroke-width="1.5"/>`}
@@ -528,8 +529,8 @@ function ladderSVG(sym,list,px,w){
     if(sh) s+=`<line x1="${x}" x2="${x}" y1="${up?mY-7:AX+2}" y2="${up?AX-2:mY+7}" stroke="${col}" stroke-width="1" stroke-dasharray="2 2" opacity=".6"/>`;
     if(p.side==="short") s+= up?`<path d="M${x-7},${mY-17} h14 l-7,10 z" fill="${col}"/>`:`<path d="M${x-7},${mY+17} h14 l-7,-10 z" fill="${col}"/>`;
     else s+=`<path d="M${x-6},${up?mY-12:mY+12} l6,-6 l6,6 l-6,6 z" fill="var(--surface)" stroke="${col}" stroke-width="2"/>`;
-    s+=`<line x1="${x}" x2="${x}" y1="${up?ly+4:mY+18}" y2="${up?mY-17:ly-12}" stroke="${col}" stroke-width="1" opacity=".5"/>`;
-    s+=`<g><rect x="${cx-hw}" y="${ly-12}" width="${2*hw}" height="17" rx="8" fill="var(--surface)" stroke="${p.side==="long"?"var(--line)":ring}" stroke-width="${p.side==="long"?1:2}"/><text x="${cx}" y="${ly}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--ink)">${txt.replace(/^← /,`<tspan fill="${col}" font-size="13" font-weight="800" dy="1">←</tspan><tspan dy="-1"> </tspan>`).replace(/ →$/,`<tspan> </tspan><tspan fill="${col}" font-size="13" font-weight="800" dy="1">→</tspan>`)}</text></g></g>`;
+    s+=`<line class="bub" x1="${x}" x2="${x}" y1="${up?ly+4:mY+18}" y2="${up?mY-17:ly-12}" stroke="${col}" stroke-width="1" opacity=".5"/>`;
+    s+=`<g class="bub"><rect x="${cx-hw}" y="${ly-12}" width="${2*hw}" height="17" rx="8" fill="var(--surface)" stroke="${p.side==="long"?"var(--line)":ring}" stroke-width="${p.side==="long"?1:2}"/><text x="${cx}" y="${ly}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--ink)">${txt.replace(/^← /,`<tspan fill="${col}" font-size="13" font-weight="800" dy="1">←</tspan><tspan dy="-1"> </tspan>`).replace(/ →$/,`<tspan> </tspan><tspan fill="${col}" font-size="13" font-weight="800" dy="1">→</tspan>`)}</text></g></g>`;
   });
   // price line
   if(px){const x=X(px);s+=`<line x1="${x}" x2="${x}" y1="10" y2="${HB-8}" stroke="var(--price)" stroke-width="3"/><rect x="${x-34}" y="2" width="68" height="18" rx="4" fill="var(--price)"/><text x="${x}" y="15" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">${fmt(px)}</text>`}
@@ -764,13 +765,13 @@ function stratSVG(s,px){
   [...calls,...puts].forEach(l=>{const up=l.kind==="call",col=up?"var(--call)":"var(--put)",x=X(l.strike),st=state(l,px),k=up?cl[l.i]:pl[l.i];
     const sh=(sLvl[l.i]||0)*SG, mY=up?AX-sh:AX+sh, ly=up?AX-24-upX-k*22:AX+40+dnX+k*22, txt=lab(l), hw=labD(l).length*3.3+9, dc=l.chain&&CHAIN_COL[l.chain];
     const ring=l.side==="long"?"var(--line)":st==="bad"?"var(--bad)":st==="warn"?"var(--warn)":st==="ok"?"var(--ok)":"var(--muted)";
-    const by=up?mY-8:mY+8;
+    const by=up?mY-8:mY+8; o+=`<g class="${l.strike2?"spr":"k-"+l.kind}">`;
     if(sh) o+=`<line x1="${x}" x2="${x}" y1="${up?mY-5:AX+2}" y2="${up?AX-2:mY+5}" stroke="${col}" stroke-width="1" stroke-dasharray="2 2" opacity=".6"/>`;
     if(l.strike2){const x2=X(l.strike2);o+=`<line x1="${Math.min(x,x2)}" x2="${Math.max(x,x2)}" y1="${by}" y2="${by}" stroke="${col}" stroke-width="5" stroke-linecap="round" opacity=".35"/><path d="M${x2-5},${by} l5,-5 l5,5 l-5,5 z" fill="var(--surface)" stroke="${col}" stroke-width="1.5"/>`}
     if(l.side==="short") o+=up?`<path d="M${x-7},${mY-15} h14 l-7,10 z" fill="${col}"/>`:`<path d="M${x-7},${mY+15} h14 l-7,-10 z" fill="${col}"/>`;
     else o+=`<path d="M${x-6},${up?mY-10:mY+10} l6,-6 l6,6 l-6,6 z" fill="var(--surface)" stroke="${col}" stroke-width="2"/>`;
-    o+=`<line x1="${x}" x2="${x}" y1="${up?ly+4:mY+16}" y2="${up?mY-15:ly-12}" stroke="${col}" opacity=".5"/>`;
-    const cx=C(x,hw); o+=`<rect x="${cx-hw}" y="${ly-12}" width="${2*hw}" height="17" rx="8" fill="var(--surface)"/><rect x="${cx-hw}" y="${ly-12}" width="${2*hw}" height="17" rx="8" fill="${dc?tintOf(l.chain,.18):"none"}" stroke="${ring}" stroke-width="${l.side==="long"?1:2}"/><text x="${cx}" y="${ly}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--ink)">${txt.replace(/^← /,`<tspan fill="${col}" font-size="13" font-weight="800" dy="1">←</tspan><tspan dy="-1"> </tspan>`).replace(/ →$/,`<tspan> </tspan><tspan fill="${col}" font-size="13" font-weight="800" dy="1">→</tspan>`)}</text>`});
+    o+=`<line class="bub" x1="${x}" x2="${x}" y1="${up?ly+4:mY+16}" y2="${up?mY-15:ly-12}" stroke="${col}" opacity=".5"/>`;
+    const cx=C(x,hw); o+=`<g class="bub"><rect x="${cx-hw}" y="${ly-12}" width="${2*hw}" height="17" rx="8" fill="var(--surface)"/><rect x="${cx-hw}" y="${ly-12}" width="${2*hw}" height="17" rx="8" fill="${dc?tintOf(l.chain,.18):"none"}" stroke="${ring}" stroke-width="${l.side==="long"?1:2}"/><text x="${cx}" y="${ly}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--ink)">${txt.replace(/^← /,`<tspan fill="${col}" font-size="13" font-weight="800" dy="1">←</tspan><tspan dy="-1"> </tspan>`).replace(/ →$/,`<tspan> </tspan><tspan fill="${col}" font-size="13" font-weight="800" dy="1">→</tspan>`)}</text></g></g>`});
   if(px){const x=X(px);o+=`<line x1="${x}" x2="${x}" y1="4" y2="${HB-4}" stroke="var(--price)" stroke-width="3" opacity=".9"/><rect x="${x-32}" y="0" width="64" height="16" rx="4" fill="var(--price)"/><text x="${x}" y="12" text-anchor="middle" font-size="10.5" font-weight="600" fill="#fff">${fmt(px)}</text>`}
   return o+`</svg>`;
 }
@@ -1148,7 +1149,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-12-02.2";
+const APP_VERSION="2026-12-02.3";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
