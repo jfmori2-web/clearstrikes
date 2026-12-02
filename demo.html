@@ -1186,7 +1186,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-12-02.12";
+const APP_VERSION="2026-12-02.13";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
@@ -1263,30 +1263,55 @@ const APP_VERSION="2026-12-02.12";
 })();
 
 /* ---------- DEMO: a sample Wealthsimple export to drag onto the drop zone, and a reset ----------
-   The export rebuilds today's demo positions (opened in Oct/Nov, before the last import), then adds
-   today's new trades: an SPCX put roll, a TSLA put-spread roll and a new NVDA short put. */
+   Each download is different. It rebuilds the positions the demo has right now (opened in November,
+   before any import), then adds 2-4 random new trades timed after the last import: rolls, a spread
+   roll, a buy-back and a new short put. So it imports cleanly again and again, with or without a reset. */
 const DEMO_LAST_IMPORT="2026-11-27 23:59:59";
+let sampleNotes=[];
 function sampleExport(){
-  const today=_iso(new Date()), rows=[], H="activity_type,activity_sub_type,symbol,quantity,unit_price,commission,net_cash_amount,currency,effective_date,effective_time,description";
-  const sym=(s,kind,strike,exp)=>`${s} ${exp.slice(2,4)}${exp.slice(5,7)}${exp.slice(8,10)}${kind==="call"?"C":"P"}${String(Math.round(strike*1000)).padStart(8,"0")}`;
-  const add=(date,time,s,kind,strike,exp,q,price,type="Trade")=>{const net=Math.round(-q*price*100*100)/100;
-    rows.push([type,q<0?"SELL":"BUY",sym(s,kind,strike,exp),q,price.toFixed(2),0,net.toFixed(2),"USD",date,time,`${q<0?"Sold":"Bought"} ${Math.abs(q)} ${s} ${exp} ${strike} ${kind}`].join(","))};
+  const rows=[], notes=[], H="activity_type,activity_sub_type,symbol,quantity,unit_price,commission,net_cash_amount,currency,effective_date,effective_time,description";
+  const r2=x=>Math.round(x*100)/100, rnd=(a,b)=>a+Math.random()*(b-a), shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+  const hms=d=>d.toTimeString().slice(0,8), occS=(s,kind,strike,exp)=>`${s} ${exp.slice(2,4)}${exp.slice(5,7)}${exp.slice(8,10)}${kind==="call"?"C":"P"}${String(Math.round(strike*1000)).padStart(8,"0")}`;
+  const add=(d,s,kind,strike,exp,q,price)=>{price=Math.max(.05,r2(price));const net=r2(-q*price*100);
+    rows.push(["Trade",q<0?"SELL":"BUY",occS(s,kind,strike,exp),q,price.toFixed(2),0,net.toFixed(2),"USD",_iso(d),hms(d),`${q<0?"Sold":"Bought"} ${Math.abs(q)} ${s} ${exp} ${strike} ${kind}`].join(","))};
+  const sec=(d,n)=>new Date(d.getTime()+n*1000);
   rows.push(["MoneyMovement","DEPOSIT","","","","",100000,"USD","2026-09-19","09:00:00","Deposit"].join(","));
-  DEFAULT_POS.forEach((p,i)=>{const d=`2026-11-${String(3+i*2).padStart(2,"0")}`, t="10:00:00", s=p.side==="short"?-1:1;
-    if(p.strike2){add(d,t,p.sym,p.kind,p.strike,p.exp,-p.qty,p.prem+1);add(d,"10:00:05",p.sym,p.kind,p.strike2,p.exp,p.qty,1)}
-    else add(d,t,p.sym,p.kind,p.strike,p.exp,s*p.qty,p.prem)});
-  // today: roll the SPCX $125 puts down and out
-  add(today,"10:31:00","SPCX","put",125,FRI(1),2,0.35); add(today,"10:31:20","SPCX","put",122,FRI(4),-2,1.95);
-  // today: roll the TSLA $385/$370 put spreads out three weeks, down to $380/$365
-  add(today,"11:05:00","TSLA","put",385,FRI(2),3,6.10); add(today,"11:05:10","TSLA","put",370,FRI(2),-3,2.20);
-  add(today,"11:05:40","TSLA","put",380,FRI(5),-3,9.40); add(today,"11:05:50","TSLA","put",365,FRI(5),3,5.30);
-  // today: a brand-new NVDA short put (the import asks which card it belongs to)
-  add(today,"13:45:00","NVDA","put",155,FRI(4),-1,2.40);
+  // history: every open position the demo has now, opened in November (before any import)
+  const open=positions.filter(p=>dleft(p.exp)>=0), used=new Set();
+  open.forEach((p,i)=>{const d=new Date(2026,10,3+(i%20),10,0,i%60);
+    legsOf(p).forEach(l=>{used.add(lkey(l));add(d,p.sym,l.kind,l.strike,l.exp,l.q,p.strike2?(l.q<0?(p.prem||1)+1:1):(p.prem||1))})});
+  // new trades, each 7 minutes apart, all after the last import
+  let t=new Date(Math.max(Date.now(),new Date(lastImport.replace(" ","T")).getTime()+60000)); t.setMilliseconds(0);
+  const next=()=>{const d=t;t=new Date(t.getTime()+7*60000);return d};
+  const px=s=>priceOf(s)||DEMO_PX[s]||100, step=s=>px(s)>150?5:1, rs=(s,v)=>Math.round(v/step(s))*step(s);
+  const later=e=>{let w=1;while(FRI(w)<=e&&w<80)w++;return FRI(w+1+Math.floor(Math.random()*3))};
+  const free=(s,kind,k,exp,dir)=>{while(used.has(`${s}|${kind}|${k}|${exp}`))k+=dir*step(s);used.add(`${s}|${kind}|${k}|${exp}`);return k};
+  const roll=p=>{const d=next(), e=later(p.exp), dir=p.kind==="put"?-1:1, k=free(p.sym,p.kind,rs(p.sym,p.strike*(1+dir*rnd(.01,.04))),e,dir);
+    add(d,p.sym,p.kind,p.strike,p.exp,p.qty,(p.prem||1)*rnd(.15,.7)); add(sec(d,20),p.sym,p.kind,k,e,-p.qty,(p.prem||1)*rnd(1.1,1.6));
+    notes.push(`${p.sym} $${p.strike} ${p.kind} rolled to $${k}`)};
+  const rollSpread=p=>{const d=next(), e=later(p.exp), w=Math.abs(p.strike-p.strike2), dir=p.kind==="put"?-1:1;
+    const k=free(p.sym,p.kind,rs(p.sym,p.strike*(1+dir*rnd(.005,.03))),e,dir), k2=k+dir*w; used.add(`${p.sym}|${p.kind}|${k2}|${e}`);
+    const a=rnd(3,8), b=a*rnd(.3,.6), c=rnd(6,11), cr=(p.prem||2)*rnd(1,1.4);
+    add(d,p.sym,p.kind,p.strike,p.exp,p.qty,a); add(sec(d,10),p.sym,p.kind,p.strike2,p.exp,-p.qty,b);
+    add(sec(d,40),p.sym,p.kind,k,e,-p.qty,c); add(sec(d,50),p.sym,p.kind,k2,e,p.qty,c-cr);
+    notes.push(`${p.sym} $${p.strike}/$${p.strike2} spread rolled to $${k}/$${k2}`)};
+  const buyBack=p=>{add(next(),p.sym,p.kind,p.strike,p.exp,p.qty,(p.prem||1)*rnd(.08,.35));notes.push(`${p.sym} $${p.strike} ${p.kind} bought back`)};
+  const newPut=()=>{const s=shuffle(Object.keys(DEMO_PX))[0], e=FRI(3+Math.floor(Math.random()*4)), k=free(s,"put",rs(s,px(s)*rnd(.86,.93)),e,-1), q=1+Math.floor(Math.random()*2);
+    add(next(),s,"put",k,e,-q,k*rnd(.01,.022)); notes.push(`new ${s} $${k} put`)};
+  const singles=shuffle(open.filter(p=>p.side==="short"&&!p.strike2)), spreads=shuffle(open.filter(p=>p.side==="short"&&p.strike2));
+  const acts=[];
+  if(singles.length) acts.push(()=>roll(singles.pop()));
+  if(spreads.length&&Math.random()<.6) acts.push(()=>rollSpread(spreads.pop()));
+  if(singles.length&&Math.random()<.5) acts.push(()=>buyBack(singles.pop()));
+  acts.push(newPut);
+  shuffle(acts).forEach(f=>f());
+  sampleNotes=notes;
   return H+"\n"+rows.join("\n")+"\n";
 }
-$("sampleExp").onclick=()=>{const b=new Blob([sampleExport()],{type:"text/csv"}),a=document.createElement("a");
-  a.href=URL.createObjectURL(b);a.download=`wealthsimple-activity-demo-${_iso(new Date())}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
-  $("sampleMsg").textContent="Saved to your Downloads. Drag it onto the box above."};
+$("sampleExp").onclick=()=>{const b=new Blob([sampleExport()],{type:"text/csv"}),a=document.createElement("a"),st=new Date();
+  a.href=URL.createObjectURL(b);a.download=`wealthsimple-activity-demo-${_iso(st)}-${hms2(st)}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  $("sampleMsg").textContent="Saved to your Downloads ("+sampleNotes.join(", ")+"). Drag it onto the box above."};
+const hms2=d=>String(d.getHours()).padStart(2,"0")+String(d.getMinutes()).padStart(2,"0")+String(d.getSeconds()).padStart(2,"0");
 $("resetDemo").onclick=()=>{
   positions=DEFAULT_POS.map(norm);strats=DEFAULT_STRATS.map(nstrat);stratsAsof=DEFAULT_ASOF;stratsEdited="";editing=null;
   lastImport=DEMO_LAST_IMPORT;store.set("lastImport",lastImport);store.set("undoImport",null);paintUndo();
