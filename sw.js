@@ -14,11 +14,11 @@ self.addEventListener("push", e => e.waitUntil((async () => {
     const dot = /in the money/i.test(x.body) ? "🔴 " : /getting close/i.test(x.body) ? "🟡 " : "";
     // the ticker's logo as the icon (Android and computers; iPhone always shows the app icon)
     const sym = ((x.title || "").match(/^([A-Z.]+)\s/) || [])[1], icon = LOGOS.includes(sym) ? `logos/${sym}.png` : "clearstrikes-icon.png";
-    await self.registration.showNotification(dot + x.title, { body: x.body, tag: x.id, icon, badge: "icons/badge-96.png", data: { url: "./" } });
+    await self.registration.showNotification(dot + x.title, { body: x.body, tag: x.id, icon, badge: "icons/badge-96.png", data: { url: "app" } });
   }
 })()));
 self.addEventListener("notificationclick", e => { e.notification.close(); e.waitUntil((async () => {
   const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
   if (all.length) return all[0].focus();
-  return self.clients.openWindow("./");
+  return self.clients.openWindow("app");
 })()) });

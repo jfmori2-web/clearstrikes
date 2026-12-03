@@ -2,7 +2,7 @@
  "name": "ClearStrikes",
  "short_name": "ClearStrikes",
  "description": "See your strikes in a flash",
- "start_url": "./",
+ "start_url": "app",
  "scope": "./",
  "display": "standalone",
  "background_color": "#0F1B2D",
