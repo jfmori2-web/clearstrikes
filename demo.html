@@ -197,6 +197,8 @@ body.compact .steps,body.compact .plan,body.compact .sx{display:none}
 .fold{border:0;background:none;color:var(--muted);font-size:1.2rem;line-height:1;cursor:pointer;padding:2px 4px;align-self:center;transition:transform .15s}
 .fold:hover{color:var(--ink)} .stock.folded .fold{transform:rotate(-90deg)}
 .stock.folded svg.ladder,.stock.folded .tbl{display:none!important}
+.spk{border:0;background:none;cursor:pointer;font-size:1.05rem;line-height:1;padding:2px 4px;align-self:center}
+.spk{color:var(--ink)} .spk svg{width:24px;height:24px;display:block} .spk.off{color:var(--muted);opacity:.75} #speakEvery:disabled{opacity:.5}
 .tk{font-family:var(--display);font-weight:700;font-size:1.9rem;letter-spacing:.02em}
 .px{font-family:var(--display);font-weight:700;font-size:2.2rem;color:var(--price);font-variant-numeric:tabular-nums;cursor:pointer;border-bottom:1px dashed transparent}
 .px:hover{border-bottom-color:var(--price)}
@@ -239,6 +241,8 @@ body:not(.no-bands) .tin{display:none}
 .dispgrid label{display:flex!important;flex-direction:row!important;align-items:center;justify-content:flex-start;text-align:left;gap:8px;font-size:14px}
 /* demo: no sync, no key, no alerts */
 label:has(#key),#saveKey,label:has(#pass),#savePass,#pushNow,.form:has(#alertOn){display:none!important}
+#demoToast{position:fixed;top:14px;right:14px;z-index:9999;display:flex;gap:12px;align-items:flex-start;max-width:min(380px,calc(100vw - 28px));padding:12px 14px;border-radius:16px;background:var(--surface);border:1px solid var(--line);box-shadow:0 12px 32px rgba(0,0,0,.2);font:14px/1.35 system-ui,sans-serif;color:var(--ink);cursor:pointer;transform:translateY(-140%);transition:transform .35s ease}
+#demoToast.show{transform:none} #demoToast img{width:38px;height:38px;border-radius:9px;flex:none} #demoToast b{display:block;margin-bottom:2px} #demoToast small{display:block;color:var(--muted);font-size:11px;margin-bottom:2px;letter-spacing:.04em}
 .demotag{display:inline-flex!important;align-items:center;height:22px;margin:0 6px;padding:0 10px;border-radius:999px;background:var(--price);color:#fff;font:700 12px/22px system-ui,sans-serif!important;letter-spacing:.08em;flex:none;width:auto!important;overflow:visible}
 </style>
 </head>
@@ -256,6 +260,7 @@ label:has(#key),#saveKey,label:has(#pass),#savePass,#pushNow,.form:has(#alertOn)
           <option value="9999">All</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option><option value="180">6 months</option>
         </select></label>
       <label class="chk"><input type="checkbox" id="sound"> Beep when something turns red</label>
+      <label class="chk"><input type="checkbox" id="speak"> Read prices aloud (every 20 s)</label>
       <div class="seg" role="group" aria-label="Screen"><button class="btn" id="vPos" aria-pressed="true">Positions</button><button class="btn" id="vStrat" aria-pressed="false">Strategies</button><button class="btn" id="vRisk" aria-pressed="false">Risk</button></div>
       <button class="btn" id="compactBtn" aria-pressed="false">Compact view</button>
       <button class="btn" id="resetDemo" title="Put the demo back to its starting positions and strategies">Reset demo</button>
@@ -331,6 +336,11 @@ label:has(#key),#saveKey,label:has(#pass),#savePass,#pushNow,.form:has(#alertOn)
       <label style="flex-direction:row;align-items:center;gap:6px;display:flex"><input type="checkbox" id="alEarn"> Earnings coming</label>
       <span class="status" id="alertMsg"></span>
     </div>
+    <div class="form" style="margin-top:10px">
+      <span><b>Alerts</b> <span class="note">(demo: shown on this screen, no internet needed)</span></span>
+      <button class="btn" id="demoAlert" type="button">Show a sample alert</button>
+      <span class="status" id="demoAlertMsg"></span>
+    </div>
     <p class="note" style="margin-top:14px">Positions and strategies in one list (copy it to keep a backup, or paste the Sunday list from Claude and press Load):</p>
     <textarea id="json" spellcheck="false"></textarea>
     <div class="form" style="margin-top:8px">
@@ -380,6 +390,11 @@ const DISP_KEYS=[["steps","5% steps from the price (Positions)"],["bands","2% an
   ["bubbles","Label bubbles on the ladders"],["puts","Put strikes"],["calls","Call strikes"],["spreads","Spreads"]];
 var DISP=Object.assign(Object.fromEntries(DISP_KEYS.map(([k])=>[k,k!=="legend"&&k!=="tints"])),store.get("disp",{}));
 if(!store.get("tintsOff1",false)){DISP.tints=false;store.set("disp",DISP);store.set("tintsOff1",true)} // one-time: switch side tints off (can still be turned on under Display)
+// line speaker icons (outline, drawn in the text colour so they follow light/dark and themes)
+var SPK_SVG=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+var SPK_ON=SPK_SVG('<path d="M15 8a5 5 0 0 1 0 8"/><path d="M17.7 5a9 9 0 0 1 0 14"/><path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"/>');
+var SPK_OFF=SPK_SVG('<path d="M15 8a5 5 0 0 1 1.912 4.934m-1.377 2.602a5 5 0 0 1 -.535 .464"/><path d="M17.7 5a9 9 0 0 1 2.362 11.086m-1.676 2.299a9 9 0 0 1 -.686 .615"/><path d="M9.069 5.054l.431 -.554a.8 .8 0 0 1 1.5 .5v2m0 4v8a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l1.294 -1.664"/><path d="M3 3l18 18"/>');
+var speakOn=store.get("speakOn",false), speakEvery=store.get("speakEvery",5), speakMuted=new Set(store.get("speakMuted",[])), speakTimer=null;   // spoken prices (this device)
 var folded=new Set(store.get("folded",[]));   // Positions stock cards you collapsed (remembered on this device)
 function applyDisp(){DISP_KEYS.forEach(([k])=>document.body.classList.toggle("no-"+k,!DISP[k]))}
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -455,7 +470,7 @@ const fmt=n=>n==null?"–":n.toLocaleString("en-US",{minimumFractionDigits:2,max
 async function fetchQuotes(){
   if(DEMO){const syms=[...new Set(positions.map(p=>p.sym))];
     syms.forEach(s=>{const b=DEMO_PX[s]||(quotes[s]&&quotes[s].c)||100, c=Math.round(b*(1+(Math.random()-.5)*.006)*100)/100;quotes[s]={c,dp:Math.round((c/b-1)*10000)/100+0.4,t:Date.now(),at:Date.now()}});
-    syncMsg("demo · not synced"); $("stamp").textContent="Demo prices (made up, not live) · "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"}); $("stamp").className="status"; render(); return}
+    syncMsg("demo · not synced"); $("stamp").textContent="Demo prices (made up, not live) · "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"}); $("stamp").className="status"; render(); speakPrices(); return}
   await pullCloud();
   if(!key){$("stamp").textContent="Add your Finnhub key under Settings (bottom of the page) to load live prices. You only do this once on each device.";$("stamp").className="status err";render();return}
   const syms=[...new Set(positions.map(p=>p.sym))];
@@ -576,7 +591,7 @@ function render(){
         <td>${pill}</td>
         <td><button class="x" data-del="${p.id}" title="Remove this position" aria-label="Remove">✕</button></td></tr>`}).join("");
     return `<section class="stock ${worst==="bad"?"bad":""}${folded.has(sym)?" folded":""}">
-      <div class="shead"><button type="button" class="fold" data-fold="${sym}" aria-expanded="${!folded.has(sym)}" aria-label="${folded.has(sym)?"Expand":"Collapse"} ${sym}" title="${folded.has(sym)?"Expand":"Collapse"}">▾</button>${LOGOS[sym]?`<img class="slogo" src="${LOGOS[sym]}" alt="">`:""}<span class="tk">${sym}</span>
+      <div class="shead"><button type="button" class="fold" data-fold="${sym}" aria-expanded="${!folded.has(sym)}" aria-label="${folded.has(sym)?"Expand":"Collapse"} ${sym}" title="${folded.has(sym)?"Expand":"Collapse"}">▾</button>${LOGOS[sym]?`<img class="slogo" src="${LOGOS[sym]}" alt="">`:""}<span class="tk">${sym}</span>${speakOn?`<button type="button" class="spk${speakMuted.has(sym)?" off":""}" data-spk="${sym}" aria-pressed="${!speakMuted.has(sym)}" title="${speakMuted.has(sym)?"Read "+sym+" aloud":"Stop reading "+sym+" aloud"}">${speakMuted.has(sym)?SPK_OFF:SPK_ON}</button>`:""}
         <span class="px" data-px="${sym}" title="Click to type a price">${px?fmt(px):"enter price"}</span>
         ${q&&manual[sym]==null&&q.dp!=null?`<span class="chg ${q.dp>=0?"up":"dn"}">${q.dp>=0?"+":""}${q.dp.toFixed(2)}%</span>`:""}
         ${manual[sym]!=null?`<span class="manual">typed in</span>`:""}
@@ -613,6 +628,7 @@ function pickPos(id,from){selPos=selPos===id?null:id;
   if(!selPos) return; const el=from==="row"?document.querySelector(`[data-mk="${selPos}"]`):document.querySelector(`tr[data-row="${selPos}"]`);
   if(el) el.scrollIntoView({block:"nearest",behavior:"smooth"})}
 document.addEventListener("click",e=>{
+  const spk=e.target.closest("[data-spk]"); if(spk){const s=spk.dataset.spk;speakMuted.has(s)?speakMuted.delete(s):speakMuted.add(s);store.set("speakMuted",[...speakMuted]);render();return}
   const fb=e.target.closest("[data-fold]"); if(fb){const s=fb.dataset.fold;folded.has(s)?folded.delete(s):folded.add(s);store.set("folded",[...folded]);render();return}
   const mk=e.target.closest("[data-mk]"); if(mk){if(!document.body.classList.contains("compact"))pickPos(mk.dataset.mk,"ladder");return}
   const row=e.target.closest("tr[data-row]"); if(row&&!e.target.closest("input,button,[data-px]")){pickPos(row.dataset.row,"row");return}
@@ -626,6 +642,18 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("change",e=>{const t=e.target.closest("[data-t]");if(t){const p=positions.find(p=>p.id===t.dataset.t);if(p){p.show=t.checked;save(false);render()}}});
 $("refresh").onclick=()=>{if(sound)beep.warm=true;fetchQuotes()};
+/* spoken prices: the device's own voice reads each ticker's price (master switch + a speaker button per ticker) */
+var SAY_NAME={TSLA:"Tesla",NVDA:"Nvidia",SPCX:"SpaceX",AAPL:"Apple",MSFT:"Microsoft",AMZN:"Amazon",GOOGL:"Google",GOOG:"Google",META:"Meta",AMD:"A M D",PLTR:"Palantir",NFLX:"Netflix",SPY:"S P Y",QQQ:"Q Q Q"};
+function speakPrices(){if(!speakOn||!("speechSynthesis" in window))return;
+  const syms=[...new Set(positions.map(p=>p.sym))].filter(s=>!speakMuted.has(s)&&priceOf(s)); if(!syms.length)return;
+  const text=syms.map(s=>{const v=priceOf(s),d=Math.floor(v),c=Math.round((v-d)*100),q=quotes[s];
+    const ch=q&&manual[s]==null&&q.dp!=null?`, ${q.dp>=0?"up":"down"} ${Math.abs(q.dp).toFixed(1)} percent`:"";
+    return `${SAY_NAME[s]||s.split("").join(" ")}, ${d} dollars${c?" and "+c+(c===1?" cent":" cents"):""}${ch}.`}).join(" ");
+  speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(text); u.lang="en-US"; speechSynthesis.speak(u)}
+function scheduleSpeak(){}   // the demo speaks on each 20-second price refresh instead
+$("speak").checked=speakOn;
+$("speak").onchange=e=>{speakOn=e.target.checked;store.set("speakOn",speakOn);if($("speakEvery"))$("speakEvery").disabled=!speakOn;scheduleSpeak();render();if(speakOn)speakPrices();else if("speechSynthesis" in window)speechSynthesis.cancel()};
+scheduleSpeak();
 $("sound").onchange=e=>{sound=e.target.checked;store.set("sound",sound);if(sound){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)()}catch(x){}}};
 $("horizon").onchange=e=>{horizon=+e.target.value;store.set("horizon",horizon);render()};
 $("every").onchange=e=>{every=+e.target.value;store.set("every",every);schedule()};
@@ -1186,7 +1214,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-12-02.13";
+const APP_VERSION="2026-12-02.18";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
@@ -1318,6 +1346,33 @@ $("resetDemo").onclick=()=>{
   for(const k in manual) delete manual[k]; riskOrder={};store.set("riskOrder",riskOrder);
   $("impBox").hidden=true;$("checklist").hidden=true;$("jsonMsg").textContent="";$("sampleMsg").textContent="";
   save();fetchQuotes();$("stamp").textContent="Demo reset to its starting positions · "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"})};
+
+/* ---------- DEMO: sample alerts, like the real push alerts, shown on this screen (and as a system notification if allowed) ----------
+   Each press shows the next one: the positions most at risk first (in the money, then getting close). */
+let demoAlertN=0, demoToastT=null;
+function demoAlertList(){
+  const leg=p=>`${p.strike2?`$${p.strike}/$${p.strike2} ${p.kind} spread`:`$${p.strike} ${p.kind}`} ×${p.qty} (${shortDate(p.exp)})`;
+  return positions.filter(p=>p.side==="short"&&dleft(p.exp)>=0&&priceOf(p.sym)).map(p=>({p,px:priceOf(p.sym),d:dist(p,priceOf(p.sym))}))
+    .filter(x=>x.d!=null).sort((a,b)=>a.d-b.d).filter((x,i,all)=>x.d<=5||(i===0&&all.every(y=>y.d>5))).slice(0,4).map(({p,px,d})=>d<=0
+      ?{sym:p.sym,title:`🔴 ${p.sym} $${px.toFixed(2)} ${p.kind==="call"?"rose above":"fell below"} your $${p.strike}`,body:`${leg(p)} is now in the money.`}
+      :{sym:p.sym,title:`🟡 ${p.sym} $${px.toFixed(2)}: ${d.toFixed(1)}% from $${p.strike}`,body:`${leg(p)} is getting close.`})}
+function showDemoAlert(a){
+  const icon=LOGOS[a.sym]||(document.querySelector('link[rel="apple-touch-icon"]')||{}).href||"";
+  // One alert per press: the real system notification when the browser allows it, otherwise the on-screen card.
+  const card=()=>{
+    let t=$("demoToast"); if(!t){t=document.createElement("div");t.id="demoToast";t.setAttribute("role","status");t.onclick=()=>t.classList.remove("show");document.body.appendChild(t)}
+    t.innerHTML=`${icon?`<img src="${icon}" alt="">`:""}<div><small>JMONEY · now</small><b>${a.title}</b>${a.body}</div>`;
+    t.classList.remove("show"); void t.offsetWidth; t.classList.add("show");
+    clearTimeout(demoToastT); demoToastT=setTimeout(()=>t.classList.remove("show"),7000)};
+  const sys=()=>{try{new Notification(a.title,{body:a.body,icon});return true}catch(e){return false}};
+  // Chrome never remembers "Allow" for a file opened from the computer (file://), so there it never asks: card only.
+  const canAsk="Notification" in window&&location.protocol!=="file:";
+  if(canAsk&&Notification.permission==="granted"){if(!sys())card()}
+  else if(canAsk&&Notification.permission==="default")Notification.requestPermission().then(r=>{if(!(r==="granted"&&sys()))card()}).catch(card);
+  else card();
+}
+$("demoAlert").onclick=()=>{const L=demoAlertList(); if(!L.length){$("demoAlertMsg").textContent="No short positions with a price to alert on.";return}
+  const a=L[demoAlertN++%L.length]; showDemoAlert(a); $("demoAlertMsg").textContent=L.length>1?`Press again for the next one (${(demoAlertN-1)%L.length+1} of ${L.length}).`:""};
 
 /* ---------- ALERTS: push notifications from the jmoney-alerts Worker (checks once a minute while the market is open) ---------- */
 var ALERT_URL="https://jmoney-alerts.jfmori.workers.dev/";
