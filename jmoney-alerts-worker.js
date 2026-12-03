@@ -1,4 +1,4 @@
-// JMONEY alerts — a separate Cloudflare Worker ("jmoney-alerts").
+// ClearStrikes alerts — a separate Cloudflare Worker (still deployed under its old name, "jmoney-alerts").
 // Checks your short strikes once a minute during market hours and sends a push to every device you turned alerts on.
 // Needs: a KV namespace bound as ALERTS, and two secrets: PASS (your sync passcode) and FINNHUB (your Finnhub key).
 // Cron trigger: * * * * *   (it decides by itself whether the market is open)
@@ -119,7 +119,7 @@ export default {
       if (old !== JSON.stringify(next)) await put(env, "data", next);
       return json({ ok: true });
     }
-    if (path === "/test") { await notify(env, [{ title: "JMONEY alerts are on", body: "This is a test. Real alerts will look like this." }]); return json({ ok: true, devices: (await get(env, "subs", [])).length }) }
+    if (path === "/test") { await notify(env, [{ title: "ClearStrikes alerts are on", body: "This is a test. Real alerts will look like this." }]); return json({ ok: true, devices: (await get(env, "subs", [])).length }) }
     if (path === "/status") { const subs = await get(env, "subs", []); return json({ devices: subs.map(s => s.device || "device"), finnhub: !!env.FINNHUB, hasData: !!(await env.ALERTS.get("data")) }) }
     return json({ error: "not found" }, 404);
   }
