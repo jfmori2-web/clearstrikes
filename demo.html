@@ -736,7 +736,7 @@ const askAll=async()=>{if(aiOut.__all?.busy) return;
       j.takes.forEach(t=>{const i=ids.indexOf(t.id), s=strats[i]; if(!s) return;
         delete s.planMine;
         s.plan=t.take; s.planBy="claude"; s.planDate=day; n++});
-      if(n) stratChanged(false);
+      if(n) save(); // saved and synced, but not an "edited" change: that date is for your own edits
       out={text:(j.overall||"")+(n<strats.length?`\n(${strats.length-n} card${strats.length-n>1?"s":""} got no take; ${strats.length-n>1?"they keep":"it keeps"} the old plan.)`:""), n}}
   }catch(e){out={err:"Couldn't reach the AI helper. Check your connection."}}
   aiOut.__all=out; renderStrategies()};
