@@ -91,9 +91,9 @@ body.compact #stocks{gap:10px!important}
 .sstats b{font-family:var(--mono);font-size:1rem}
 .sx{margin:0}
 .steps{display:flex;gap:6px;align-items:center;overflow-x:auto;padding-bottom:4px}
-.stp{flex:none;display:flex;flex-direction:column;gap:1px;border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-size:.76rem;max-width:190px}
-.stp .sd{color:var(--muted);font-size:.68rem}
-.stp b{font-family:var(--mono);font-size:.78rem}
+.stp{flex:none;display:flex;flex-direction:column;gap:1px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:.84rem;max-width:190px}
+.stp .sd{color:var(--muted);font-size:.74rem}
+.stp b{font-family:var(--mono);font-size:.86rem}
 .arr{color:var(--muted);flex:none}
 .plan{margin:0;font-size:.82rem;border-top:1px dashed var(--line);padding-top:8px}
 .steps .chain{flex:none;display:flex;gap:6px;align-items:center}
@@ -111,10 +111,10 @@ button.stp.unfold{align-self:stretch;justify-content:center;font-size:1.1rem;pad
 .earn{display:inline-block;font-size:.75rem;font-weight:500;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 9px;white-space:nowrap}
 .earn.soon{background:var(--warn-soft);color:var(--warn);border-color:transparent}
 .shead .earn{align-self:center} .earn.ocred{color:var(--ink);font-weight:600;background:none;font-family:inherit;cursor:pointer} .earn.ocred:hover{border-color:var(--muted)}
-.stp .open{color:var(--muted);font-family:var(--mono);font-size:.78rem}
-.stp b.big{font-size:1.05rem}
+.stp .open{color:var(--muted);font-family:var(--mono);font-size:.86rem}
+.stp b.big{font-size:1.15rem}
 .stp b.unk{color:var(--muted);font-weight:500}
-.stp .rnet{color:var(--muted);font-family:var(--mono);font-size:.72rem}
+.stp .rnet{font-family:var(--mono);font-size:.86rem;font-weight:600}
 #checklist{margin-top:12px}
 .clist{border:1px solid var(--line);border-radius:10px;padding:12px 16px;background:var(--bg)}
 .clist .ctop{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
@@ -927,7 +927,7 @@ function renderStrategies(){
       ${s.steps.length?`<div class="steps">${(()=>{const P=stepPnls(s), PI=new Map(s.steps.map((st,i)=>[st,i])), pnlOf=st=>P[PI.get(st)];
       const num=st=>{const i=PI.get(st),a=st[2],p=P[i];
         if(p===undefined) return a==null?"":`<span class="open" title="${a<0?"Paid":"Collected"} when it was opened">$${Math.abs(Math.round(a)).toLocaleString("en-US")} ${a<0?"paid":"collected"}</span>`;
-        const net=a==null?"":`<span class="rnet" title="Net cash of this ${/ → /.test(st[1])?"roll":"step"}: what came in minus what went out">net ${/ → /.test(st[1])?"roll ":""}${money(a)}</span>`;
+        const net=a==null?"":`<span class="rnet ${a<0?"neg":"pos"}" title="Net cash of this ${/ → /.test(st[1])?"roll":"step"}: what came in minus what went out">net ${/ → /.test(st[1])?"roll ":""}${money(a)}</span>`;
         if(p===null) return `<b class="big unk" title="Realised P&amp;L not known yet: drop your Wealthsimple export to fill it in, or type it in under Edit">–</b>${net}`;
         return `<b class="big ${p<0?"neg":"pos"}" title="Realised ${p<0?"loss":"profit"} on what this step closed${P.derived===i?" (worked out from Banked)":""}">${money(p)}</b>${net}`};
       return chainGroups(s).map(g=>{const stp=st=>{const [d,t,a,c]=st;return `<div class="stp${c&&CHAIN_COL[c]&&!chainOpen(s,c)?" closed":""}"${tint(s,c).replace(" class-closed","")}><span class="sd">${esc(d)}</span><span class="st">${rollHTML(t)}</span>${num(st)}</div>`};
@@ -1262,7 +1262,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-12-04.8";
+const APP_VERSION="2026-12-04.9";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
