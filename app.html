@@ -96,6 +96,8 @@ body.compact #stocks{gap:10px!important}
 .stp .sd{color:var(--muted);font-size:.74rem}
 .stp b{font-family:var(--mono);font-size:.86rem}
 .arr{color:var(--muted);flex:none}
+.aiexp{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-top:8px;font-size:.86rem;line-height:1.45}
+.aiexp p{margin:6px 0}.aiexp .aih{display:flex;justify-content:space-between;align-items:center}
 .plan{margin:0;font-size:.82rem;border-top:1px dashed var(--line);padding-top:8px}
 .steps .chain{flex:none;display:flex;gap:6px;align-items:center}
 .cdiv{flex:none;width:2px;align-self:stretch;background:var(--line);margin:0 12px;border-radius:2px}
@@ -324,6 +326,8 @@ body:not(.no-bands) .tin{display:none}
     <div class="form">
       <label>Finnhub key<input type="password" id="key" style="width:330px" autocomplete="off"></label>
       <button class="btn" id="saveKey" type="button">Save key</button>
+      <label title="Optional. Adds an Explain button to each strategy card. Saved only on this device: never synced, never in the moving code.">Anthropic API key (AI helper, this device only)<input type="password" id="aiKey" style="width:330px" autocomplete="off" placeholder="sk-ant-…"></label>
+      <button class="btn" id="saveAiKey" type="button">Save AI key</button>
       <div style="flex-basis:100%"><b>Display</b> <button class="btn" id="dispAll" type="button" style="margin-left:8px">All on</button><div class="dispgrid" id="dispGrid"></div></div>
       <label>Ladder size<select id="lsize"><option value="1">Normal</option><option value="1.2">Large</option><option value="1.4">Extra large</option></select></label>
       <label>Sync passcode<input type="password" id="pass" style="width:200px" autocomplete="off"></label>
@@ -411,6 +415,7 @@ const norm=p=>({id:p.id||uid(),sym:String(p.sym).toUpperCase(),kind:p.kind==="pu
   strike:+p.strike,strike2:p.strike2?+p.strike2:null,exp:p.exp,qty:+p.qty||1,prem:(p.prem===""||p.prem==null||isNaN(+p.prem))?null:+p.prem,label:p.label||"",show:p.show!==false});
 let positions=store.get("positions",null); if(!Array.isArray(positions)) positions=DEFAULT_POS.map(norm); else positions=positions.map(norm);
 positions.forEach(p=>{if(p.prem==null){const d=DEFAULT_POS.find(d=>d.sym===p.sym&&d.kind===p.kind&&d.side===p.side&&+d.strike===p.strike&&d.exp===p.exp);if(d&&d.prem!=null)p.prem=d.prem}});
+let aiKey=store.get("aiKey",""); const aiOut={}, aiId=s=>s.sym+"|"+s.name; // AI helper: key on this device only; answers in memory
 let key=store.get("key",DEFAULT_KEY), every=store.get("every",60), horizon=store.get("horizon",9999), sound=store.get("sound",false);
 let quotes=store.get("quotes",{}), manual={}, lastRed=new Set(), timer=null;
 const $=id=>document.getElementById(id);
@@ -678,6 +683,47 @@ $("horizon").onchange=e=>{horizon=+e.target.value;store.set("horizon",horizon);r
 $("every").onchange=e=>{every=+e.target.value;store.set("every",every);schedule()};
 $("savePass").onclick=()=>{pass=$("pass").value.trim();store.set("pass",pass);syncMsg("passcode saved, checking…");pullCloud()};
 $("pushNow").onclick=()=>pushCloud();
+/* ---------- AI HELPER (optional): the Explain button sends this card's numbers to the Anthropic API with the
+   key saved on this device, and shows a short plain-English read of where the position stands and the usual
+   choices (hold, roll, close). It explains; it never tells you what to do. The key stays in this browser only. ---------- */
+$("aiKey").value=aiKey;
+$("saveAiKey").onclick=()=>{aiKey=$("aiKey").value.trim();store.set("aiKey",aiKey);renderStrategies()};
+function aiSummary(s){const px=priceOf(s.sym), e=typeof earnOf==="function"?earnOf(s.sym):null, L=[];
+  L.push(`Strategy: ${s.name} on ${s.sym}`);
+  L.push(`Current stock price: ${px?"$"+fmt(px):"unknown"}`);
+  if(e&&e.date) L.push(`Next earnings: ${e.date} (${dleft(e.date)} days away)`);
+  s.stats.forEach(([l,v,f])=>{if(f==="cov")L.push(`${l}: ${v} shares`);else if(v!=null)L.push(`${l}: ${f==="n#"?v:(v<0?"-$":"$")+Math.abs(Math.round(v)).toLocaleString("en-US")}`)});
+  const open=s.legs.filter(l=>dleft(l.exp)>=0);
+  L.push(open.length?"Open legs:":"Open legs: none");
+  open.forEach(l=>{const d=dist(l,px), b=be(l);
+    L.push(`- ${l.side==="short"?"Sold":"Bought"} ${l.qty} × ${l.kind} at $${l.strike}${l.strike2?` (spread with $${l.strike2})`:""}, expires ${l.exp} (${dleft(l.exp)} days left)`
+      +`${l.prem!=null?`, premium $${l.prem} per share`:""}${b!=null?`, break-even $${fmt(b)}`:""}`
+      +`${d!=null&&l.side==="short"?`, stock is ${Math.abs(d).toFixed(1)}% ${d<0?"past (in the money)":"away from"} this strike`:""}`)});
+  return L.join("\n")}
+const AI_SYSTEM=`You explain an options position to the trader who holds it, in plain English, for a small card in their tracking app.
+Write about 120 to 170 words, as two short paragraphs and then a short list:
+1. Where the position stands: how far the stock is from the sold strikes, the days left, the break-even, and what is already banked versus still open.
+2. What would have to happen for it to go well or badly before expiry, including earnings if they fall before expiry.
+3. The usual choices traders weigh here, as 3 short bullet lines starting with "Hold:", "Roll:" and "Close:", each saying what that choice would mean for this position (its trade-off), not whether to do it.
+You explain; you do not give orders or recommendations. Never say what the trader should do, never pick one choice, and never predict the price. Use only the numbers given; if something needed is missing, say so in one line. No headings, no bold, no tables.`;
+async function explain(s){const id=aiId(s); if(aiOut[id]?.busy) return;
+  aiOut[id]={busy:true}; renderStrategies();
+  let out;
+  try{const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":aiKey,
+      "anthropic-version":"2026-10-21","anthropic-beta":"server-side-fallback-2026-07-01","anthropic-dangerous-direct-browser-access":"true"},
+      body:JSON.stringify({model:"claude-opus-5-5",max_tokens:2000,output_config:{effort:"low"},fallbacks:"default",system:AI_SYSTEM,
+        messages:[{role:"user",content:"Explain this position:\n\n"+aiSummary(s)}]})});
+    const j=await r.json().catch(()=>null);
+    if(!r.ok){const m=j?.error?.message||r.statusText;
+      out={err:r.status===401?"The AI key wasn't accepted. Check it under Settings.":r.status===429?"Too many requests right now. Try again in a minute.":`The AI helper failed (${r.status}): ${m}`}}
+    else if(j.stop_reason==="refusal") out={err:"Claude declined to explain this one."};
+    else{const t=(j.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("").trim();
+      out=t?{text:t+(j.stop_reason==="max_tokens"?" …":"")}:{err:"No explanation came back. Try again."}}
+  }catch(e){out={err:"Couldn't reach the AI helper. Check your connection."}}
+  aiOut[id]=out; renderStrategies()}
+function aiHTML(o){if(o.busy) return `<div class="aiexp"><span class="note">Claude is reading this position…</span></div>`;
+  const body=o.err?`<p class="neg">${esc(o.err)}</p>`:`<p>${esc(o.text.replace(/\*\*/g,"")).replace(/\n{2,}/g,"</p><p>").replace(/\n/g,"<br>")}</p>`;
+  return `<div class="aiexp"><div class="aih"><b>AI explanation</b><button type="button" class="x" data-act="aiClose" title="Close" aria-label="Close">✕</button></div>${body}<p class="note">Written by Claude from the numbers on this card. It explains; it isn't advice. Check the numbers yourself.</p></div>`}
 $("saveKey").onclick=()=>{key=$("key").value.trim();store.set("key",key);applyCompact();fetchQuotes()};
 $("addForm").addEventListener("submit",e=>{e.preventDefault();
   positions.push(norm({sym:$("fSym").value,kind:$("fKind").value,side:$("fSide").value,strike:$("fStrike").value,strike2:$("fStrike2").value||null,exp:$("fExp").value,qty:$("fQty").value,prem:$("fPrem").value,label:$("fLabel").value}));
@@ -931,7 +977,7 @@ function renderStrategies(){
     return `<article class="scard ${worst==="bad"?"bad":""}" data-i="${i}">
       <div class="shead">${LOGOS[s.sym]?`<img class="slogo" src="${LOGOS[s.sym]}" alt="">`:""}<div><div class="sname">${esc(s.name)}</div><div class="note">${esc(s.sym)} · ${px?fmt(px):"no price"} ${earnBadge(s.sym)}</div></div>
         <span class="pill ${worst}"><i></i>${worst==="bad"?"Needs attention":worst==="warn"?"Getting close":worst==="ok"?"All safe":"–"}</span>
-        ${editing===i?"":`<button class="btn ebtn" data-act="edit">Edit</button>`}</div>
+        ${editing===i?"":`${aiKey?`<button class="btn ebtn" data-act="explain" title="Ask Claude to explain where this position stands">${aiOut[aiId(s)]?.busy?"Explaining…":"Explain"}</button>`:""}<button class="btn ebtn" data-act="edit">Edit</button>`}</div>
       <div class="sstats">${s.stats.map(([l,v,f])=>{if(f==="cov"){const c=coveredShares(s.sym),fr=v-c;return `<div><span>${esc(l)}</span><b>${c.toLocaleString("en-US")} <small>of ${v.toLocaleString("en-US")}</small></b><em class="${fr<0?"neg":""}">${fr<0?(-fr).toLocaleString("en-US")+" short of shares!":fr.toLocaleString("en-US")+" free"}</em></div>`}
         return `<div><span>${esc(l)}</span><b class="${cls(v,f)}">${money(v,f)}</b></div>`}).join("")}</div>
       ${stratSVG(s,px)}
@@ -973,6 +1019,7 @@ function renderStrategies(){
           return `<div class="chain"><button type="button" class="stp closed fold" data-act="fold" data-k="${esc(key)}" title="${esc(first[1])}: tap to see its ${g.items.length} steps"><span class="sd">${esc(first[0])}${last[0]!==first[0]?" – "+esc(last[0]):""}</span><span class="st">Closed · ${g.items.length} step${g.items.length>1?"s":""} ›</span>${!ps.length?"":known?`<b class="big ${net<0?"neg":"pos"}" title="Realised P&amp;L of this chain">${money(net)}</b>`:`<b class="big unk" title="Realised P&amp;L not known yet for every step">–</b>`}</button></div>`}
         return `<div class="chain">${closed?`<button type="button" class="stp closed fold unfold" data-act="fold" data-k="${esc(key)}" title="Fold this closed chain">‹</button>`:""}${chainHTML(g)}</div>`}).join('<span class="cdiv"></span>')})()}</div>`:""}
       ${s.plan?`<p class="plan"><b>Plan:</b> ${esc(s.plan)}</p>`:""}
+      ${aiKey&&aiOut[aiId(s)]?aiHTML(aiOut[aiId(s)]):""}
       ${editing===i?editHTML(s,i):""}
     </article>`}).join("")}</div>`;
 }
@@ -996,6 +1043,8 @@ $("stratView").addEventListener("click",e=>{const b=e.target.closest("[data-act]
   if(act==="newStrat"){strats.unshift(nstrat({sym:"TSLA",name:"New strategy",stats:[["Banked",0],["Open credit",0]]}));editing=0;return stratChanged()}
   if(act==="fold"){const k=b.dataset.k; unfolded.has(k)?unfolded.delete(k):unfolded.add(k); renderStrategies(); return}
   if(act==="edit"){editing=i;renderStrategies();return}
+  if(act==="explain"){explain(s);return}
+  if(act==="aiClose"){delete aiOut[aiId(s)];renderStrategies();return}
   if(act==="done"){editing=null;document.activeElement.blur();renderStrategies();return}
   if(act==="delStrat"){if(b.dataset.sure){strats.splice(i,1);editing=null;return stratChanged()}b.dataset.sure=1;b.textContent="Tap again to delete";return}
   if(act==="addStat"){s.stats.push(["Number",0])}
@@ -1299,7 +1348,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer app.html is online, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-12-04.10";
+const APP_VERSION="2026-12-04.11";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
@@ -1379,7 +1428,7 @@ const APP_VERSION="2026-12-04.10";
    A new address is a new "origin", so the browser keeps a separate, empty storage there. Positions and strategies
    come back through the sync passcode; this code carries the passcode, Finnhub key and display choices.
    Left out: the Face ID lock (a passkey only works on the address that made it), the undo copy and caches. ---------- */
-(()=>{const $=id=>document.getElementById(id), P=LS+".", SKIP=["passkeyId","undoImport","quotes","earnCache"].map(k=>P+k);
+(()=>{const $=id=>document.getElementById(id), P=LS+".", SKIP=["passkeyId","undoImport","quotes","earnCache","aiKey"].map(k=>P+k);
   const old=/github\.io$/.test(location.hostname), msg=t=>$("moveMsg").textContent=t;
   $("moveNote").textContent=old?"This is the old address. Copy the code here, then open clearstrikes.com/app and paste it there under Settings."
     :"Coming from the old address? Paste the code you copied there and tap Bring it in.";
