@@ -436,7 +436,11 @@ async function pushCloud(){ if(DEMO){syncMsg("demo · saved on this device only"
 }
 async function pullCloud(){ if(DEMO){syncMsg("demo · not synced");return}
   if(pushing) return;
-  try{const r=await fetch(SYNC_URL,{cache:"no-store"}); if(!r.ok) throw 0; const raw=await r.json(); if(!Array.isArray(raw)) throw 0;
+  // reading the online list needs the passcode too (the sync Worker will refuse reads without it)
+  if(!pass){syncMsg("add your sync passcode under Settings to load the online list. Using this device's copy.",true);return}
+  try{const r=await fetch(SYNC_URL,{cache:"no-store",headers:{"X-Pass":pass}});
+    if(r.status===401){syncMsg("wrong passcode. Check it under Settings.",true);return}
+    if(!r.ok) throw 0; const raw=await r.json(); if(!Array.isArray(raw)) throw 0;
     const sEl=raw.find(x=>x&&x.sym===STRAT_TAG), arr=raw.filter(x=>x&&x.sym!==STRAT_TAG);
     if(!arr.length){ if(pass){await pushCloud()} else syncMsg("the online list is empty. Add your passcode to upload this list.",true); return }
     const showBy={}; positions.forEach(p=>showBy[sig(p)]=p.show);
@@ -1257,7 +1261,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-12-04.6";
+const APP_VERSION="2026-12-04.7";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
