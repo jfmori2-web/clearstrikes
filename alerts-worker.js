@@ -1,4 +1,4 @@
-// ClearStrikes alerts — a separate Cloudflare Worker (still deployed under its old name, "jmoney-alerts").
+// ClearStrikes alerts — a separate Cloudflare Worker (not part of the clearstrikes.com site). Its live address still uses the old name "jmoney-alerts".
 // Checks your short strikes once a minute during market hours and sends a push to every device you turned alerts on.
 // Needs: a KV namespace bound as ALERTS, and two secrets: PASS (your sync passcode) and FINNHUB (your Finnhub key).
 // Cron trigger: * * * * *   (it decides by itself whether the market is open)
@@ -23,7 +23,7 @@ async function vapid(env) {
 async function sendPush(env, sub) {
   const k = await vapid(env), aud = new URL(sub.endpoint).origin;
   const head = b64uStr(JSON.stringify({ typ: "JWT", alg: "ES256" }));
-  const body = b64uStr(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: "mailto:jmoney-alerts@example.com" }));
+  const body = b64uStr(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: "mailto:clearstrikes-alerts@example.com" }));
   const key = await crypto.subtle.importKey("jwk", k.priv, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(head + "." + body));
   const r = await fetch(sub.endpoint, { method: "POST", headers: { TTL: "900", Urgency: "high", Authorization: `vapid t=${head}.${body}.${b64u(sig)}, k=${k.pub}` }, body: "" });

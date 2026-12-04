@@ -397,7 +397,7 @@ let key=store.get("key",DEFAULT_KEY), every=store.get("every",60), horizon=store
 let quotes=store.get("quotes",{}), manual={}, lastRed=new Set(), timer=null;
 const $=id=>document.getElementById(id);
 $("key").value=key; $("every").value=every; $("horizon").value=horizon; $("sound").checked=sound;
-const SYNC_URL="https://jmoney-sync.jfmori.workers.dev/";
+const SYNC_URL="https://jmoney-sync.jfmori.workers.dev/";   // sync Worker: its live address still uses the old name
 let pass=store.get("pass",""), pushing=false; $("pass").value=pass;
 let lastImport=store.get("lastImport","2026-11-27 23:59:59"); // newest Wealthsimple row already in the app (synced)
 let riskCash=store.get("riskCash",null), earnManual=store.get("earnManual",{}), earnCache=store.get("earnCache",{}); // typed-in dates are synced; Finnhub dates are cached per device, once a day
@@ -1216,7 +1216,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer app.html is online, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-12-04.2";
+const APP_VERSION="2026-12-04.3";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
@@ -1224,12 +1224,12 @@ const APP_VERSION="2026-12-04.2";
   async function check(){
     try{const r=await fetch(location.pathname+"?check="+Date.now(),{cache:"no-store"}); if(!r.ok) return;
       const m=(await r.text()).match(/const APP_VERSION="([^"]+)"/); if(!m||m[1]===APP_VERSION) return;
-      let tried=null; try{tried=sessionStorage.getItem("jmoneyTriedVersion")}catch(e){}
+      let tried=null; try{tried=sessionStorage.getItem("clearstrikesTriedVersion")}catch(e){}
       if(tried===m[1]) return;                       // already tried this one: don't loop if a cache is stubborn
       pending=m[1]; go()}catch(e){}
   }
   function go(){ if(!pending) return; if(busy()){setTimeout(go,20000);return}
-    try{sessionStorage.setItem("jmoneyTriedVersion",pending)}catch(e){}
+    try{sessionStorage.setItem("clearstrikesTriedVersion",pending)}catch(e){}
     location.replace(location.pathname+"?v="+encodeURIComponent(pending)) }
   check(); setInterval(check,15*60*1000);
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible") check()});
@@ -1313,7 +1313,7 @@ const APP_VERSION="2026-12-04.2";
     msg("Done. Reloading…");setTimeout(()=>location.reload(),600)};
 })();
 
-/* ---------- ALERTS: push notifications from the jmoney-alerts Worker (checks once a minute while the market is open) ---------- */
+/* ---------- ALERTS: push notifications from the alerts Worker (alerts-worker.js) (checks once a minute while the market is open) ---------- */
 var ALERT_URL="https://jmoney-alerts.jfmori.workers.dev/";
 var alertPrefs={near:2,expiry:true,earnings:true,...store.get("alertPrefs",{})};
 function sendAlertState(){ if(!pass||!store.get("alertsOn",false)) return;

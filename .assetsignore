@@ -3,5 +3,4 @@
 .assetsignore
 wrangler.jsonc
 CLAUDE.md
-jmoney-alerts-worker.js
-old
+alerts-worker.js
