@@ -4,3 +4,5 @@
 wrangler.jsonc
 CLAUDE.md
 alerts-worker.js
+worker/
+.dev.vars
