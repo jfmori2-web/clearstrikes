@@ -2,7 +2,9 @@
 // that asks Claude about positions. The Anthropic key lives only in Cloudflare as the secret ANTHROPIC_API_KEY;
 // it is never in this repo or in the browser.
 // Protection: at most 5 requests a minute per visitor (AI_LIMIT), then the X-Pass header must match the
-// secret AI_PASS (the same passcode the app already uses for sync). Both checks run before Claude is called.
+// secret AI_PASS (the same passcode the app already uses for sync). The public demo sends no passcode: it is
+// let through only from the clearstrikes.com page and under one shared limit for all demo visitors (DEMO_LIMIT).
+// All checks run before Claude is called. The monthly spend limit in the Anthropic Console is the final cap.
 
 const PROMPTS = {
   // every strategy card: one short take each, written into the card's Plan line
@@ -33,6 +35,8 @@ const PLANS_FORMAT = {
   },
 };
 const MAX_INPUT = 12000; // characters of position summary; far more than a real portfolio needs
+const MAX_DEMO_INPUT = 6000; // the demo's sample strategies need about a third of this
+const DEMO_ORIGINS = ["https://clearstrikes.com", "https://www.clearstrikes.com"];
 
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -52,15 +56,26 @@ async function handleAI(request, env) {
     const { success } = await env.AI_LIMIT.limit({ key: ip });
     if (!success) return json({ error: "Too many requests. Wait a minute and try again." }, 429);
   }
-  if (!(await samePass(request.headers.get("x-pass"), env.AI_PASS))) return json({ error: "Passcode missing or wrong." }, 401);
-  if (!env.ANTHROPIC_API_KEY) return json({ error: "The AI key isn't set up in Cloudflare yet." }, 503);
-
   let body;
   try { body = await request.json(); } catch { return json({ error: "Bad request." }, 400); }
+
+  // the app: passcode required. The public demo (clearstrikes.com/demo): no passcode, but only from the
+  // clearstrikes.com page, smaller requests, and one shared limit for all demo visitors together (DEMO_LIMIT).
+  const owner = await samePass(request.headers.get("x-pass"), env.AI_PASS);
+  if (!owner) {
+    if (!(body && body.demo === true)) return json({ error: "Passcode missing or wrong." }, 401);
+    const origin = request.headers.get("origin") || "";
+    if (!DEMO_ORIGINS.includes(origin)) return json({ error: "The demo AI only works on clearstrikes.com/demo." }, 403);
+    if (!env.DEMO_LIMIT) return json({ error: "The demo AI is off." }, 503);
+    const { success } = await env.DEMO_LIMIT.limit({ key: "demo" });
+    if (!success) return json({ error: "The demo's AI is shared by everyone trying it and is busy right now. Try again in a minute." }, 429);
+  }
+  if (!env.ANTHROPIC_API_KEY) return json({ error: "The AI key isn't set up in Cloudflare yet." }, 503);
+
   const mode = body && PROMPTS[body.mode] ? body.mode : null;
   const summary = body && typeof body.summary === "string" ? body.summary.trim() : "";
   if (!mode || !summary) return json({ error: "Bad request." }, 400);
-  if (summary.length > MAX_INPUT) return json({ error: "Too much data in one request." }, 413);
+  if (summary.length > (owner ? MAX_INPUT : MAX_DEMO_INPUT)) return json({ error: "Too much data in one request." }, 413);
 
   let r, j;
   try {

@@ -674,7 +674,8 @@ $("pushNow").onclick=()=>pushCloud();
    the sync passcode and a rate limit, then calls Claude with the key kept as a Cloudflare secret.
    Shown only when this device has the sync passcode; never in the demo. Answers live in memory only. ---------- */
 try{localStorage.removeItem(LS+".aiKey")}catch(e){} // the old on-device key field is gone: forget any key saved there
-const aiOn=()=>{try{return typeof DEMO==="undefined"&&!!pass}catch(e){return false}};
+const IS_DEMO=typeof DEMO!=="undefined"&&DEMO===true;
+const aiOn=()=>{try{return IS_DEMO||!!pass}catch(e){return false}};
 const usd2=v=>(v<0?"-$":"$")+Math.abs(Math.round(v)).toLocaleString("en-US");
 const legLine=(l,px)=>{const d=dist(l,px), b=be(l);
   return `${l.side==="short"?"Sold":"Bought"} ${l.qty} × ${l.kind} at $${l.strike}${l.strike2?` (spread with $${l.strike2})`:""}, expires ${l.exp} (${dleft(l.exp)} days left)`
@@ -692,10 +693,10 @@ function aiSummary(s){const px=priceOf(s.sym), L=[];
 async function askAI(id,mode,summary){if(aiOut[id]?.busy) return;
   aiOut[id]={busy:true}; renderStrategies();
   let out;
-  try{const r=await fetch("/api/ai",{method:"POST",headers:{"content-type":"application/json","X-Pass":pass},body:JSON.stringify({mode,summary})});
+  try{const r=await fetch("/api/ai",{method:"POST",headers:{"content-type":"application/json","X-Pass":pass},body:JSON.stringify({mode,summary,...(IS_DEMO?{demo:true}:{})})});
     const j=await r.json().catch(()=>null);
     if(r.status===401) out={err:"The passcode wasn't accepted. Check the sync passcode under Settings."};
-    else if(r.status===429) out={err:"That's 5 questions this minute. Wait a minute and try again."};
+    else if(r.status===429) out={err:(j&&j.error&&IS_DEMO)?j.error:"That's 5 questions this minute. Wait a minute and try again."};
     else if(!r.ok||!j) out={err:(j&&j.error)||`The AI helper isn't available right now (${r.status}).`};
     else out=j.text?{text:j.text}:{err:j.error||"No answer came back. Try again."};
   }catch(e){out={err:"Couldn't reach the AI helper. Check your connection."}}
@@ -706,10 +707,10 @@ const askAll=async()=>{if(aiOut.__all?.busy) return;
   aiOut.__all={busy:true}; renderStrategies();
   let out;
   try{const r=await fetch("/api/ai",{method:"POST",headers:{"content-type":"application/json","X-Pass":pass},
-      body:JSON.stringify({mode:"plans",summary:strats.map((s,i)=>`[${ids[i]}]\n`+aiSummary(s)).join("\n\n")})});
+      body:JSON.stringify({mode:"plans",summary:strats.map((s,i)=>`[${ids[i]}]\n`+aiSummary(s)).join("\n\n"),...(IS_DEMO?{demo:true}:{})})});
     const j=await r.json().catch(()=>null);
     if(r.status===401) out={err:"The passcode wasn't accepted. Check the sync passcode under Settings."};
-    else if(r.status===429) out={err:"That's 5 questions this minute. Wait a minute and try again."};
+    else if(r.status===429) out={err:(j&&j.error&&IS_DEMO)?j.error:"That's 5 questions this minute. Wait a minute and try again."};
     else if(!r.ok||!j||!Array.isArray(j.takes)) out={err:(j&&j.error)||`The AI helper isn't available right now (${r.status}).`};
     else{const day=shortDate(isoToday()); let n=0;
       j.takes.forEach(t=>{const i=ids.indexOf(t.id), s=strats[i]; if(!s) return;
@@ -1343,7 +1344,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer app.html is online, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-12-04.14";
+const APP_VERSION="2026-12-04.15";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
