@@ -23,7 +23,7 @@ Written so a new Claude Code session (for example on Jeff's Mac, in ~/Documents/
    - `/` = `index.html`, bilingual EN/FR landing page (forwards to the app when opened as a home-screen app or with `?v=`). `/app` = `app.html`, the real app. `/demo` = `demo.html`, the demo copy with sample data. Screenshots for the landing page are in `site/`.
    - Served by Cloudflare Workers static assets (`wrangler.jsonc`, project name `clearstrikes`, `.assetsignore` keeps non-site files out). Cloudflare Workers Builds is connected to this repo and deploys on every push to `main`.
    - GitHub Pages now serves a second copy at jfmori2-web.github.io/clearstrikes/ (the old /jmoney/ address stopped working with the repo rename). Do NOT set a custom domain in GitHub Pages: it would fight Cloudflare.
-   - New domain = empty browser storage. The app's Settings has a "moving code" (`CS1.<base64>`) that carries the sync passcode, Finnhub key and display prefs to a new device. Face ID passkey and push alerts must be turned on again on each device.
+   - New domain = empty browser storage. On a new device, type the sync passcode and Finnhub key in Settings (the old "moving code" was removed on 2026-12-04 once everything moved to clearstrikes.com). Face ID passkey, push alerts and the optional Anthropic AI key must be set up again on each device.
 3. **Display toggles in presentation order** (PR #3, merged 2026-12-04, APP_VERSION 2026-12-04.1).
    - Demo order, 1 to 7 OFF by default: 2%/5% bands, call strikes, put strikes, spreads, side tints, 5% steps, break-even lines.
    - 8 to 14 ON by default: legend, earnings badge, label bubble, coverage pill, status pills, open credit badge, roll history.
