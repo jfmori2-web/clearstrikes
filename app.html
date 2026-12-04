@@ -92,9 +92,9 @@ body.compact #stocks{gap:10px!important}
 .sstats b{font-family:var(--mono);font-size:1rem}
 .sx{margin:0}
 .steps{display:flex;gap:6px;align-items:center;overflow-x:auto;padding-bottom:4px}
-.stp{flex:none;display:flex;flex-direction:column;gap:1px;border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-size:.76rem;max-width:190px}
-.stp .sd{color:var(--muted);font-size:.68rem}
-.stp b{font-family:var(--mono);font-size:.78rem}
+.stp{flex:none;display:flex;flex-direction:column;gap:1px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:.84rem;max-width:190px}
+.stp .sd{color:var(--muted);font-size:.74rem}
+.stp b{font-family:var(--mono);font-size:.86rem}
 .arr{color:var(--muted);flex:none}
 .plan{margin:0;font-size:.82rem;border-top:1px dashed var(--line);padding-top:8px}
 .steps .chain{flex:none;display:flex;gap:6px;align-items:center}
@@ -112,10 +112,24 @@ button.stp.unfold{align-self:stretch;justify-content:center;font-size:1.1rem;pad
 .earn{display:inline-block;font-size:.75rem;font-weight:500;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 9px;white-space:nowrap}
 .earn.soon{background:var(--warn-soft);color:var(--warn);border-color:transparent}
 .shead .earn{align-self:center} .earn.ocred{color:var(--ink);font-weight:600;background:none;font-family:inherit;cursor:pointer} .earn.ocred:hover{border-color:var(--muted)}
-.stp .open{color:var(--muted);font-family:var(--mono);font-size:.78rem}
-.stp b.big{font-size:1.05rem}
+.stp .open{color:var(--muted);font-family:var(--mono);font-size:.86rem}
+.stp b.big{font-size:1.15rem}
 .stp b.unk{color:var(--muted);font-weight:500}
-.stp .rnet{color:var(--muted);font-family:var(--mono);font-size:.72rem}
+.stp .rnet{font-family:var(--mono);font-size:.86rem;font-weight:600}
+.stp.pbx{gap:0;min-width:160px}
+.pbx .pbh{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:3px}
+.pbx .pbn{font-weight:600;white-space:nowrap}
+.pbx .pbd{color:var(--muted);font-size:.74rem;white-space:nowrap}
+.pbx .pbr{display:flex;justify-content:space-between;align-items:baseline;gap:16px;font-family:var(--mono);font-size:.84rem;line-height:1.55;white-space:nowrap}
+.pbx .pbl{color:var(--muted);font-family:var(--body)}
+.pbx .pbk{border-top:1px solid var(--line);margin-top:3px;padding-top:3px}
+.pbx .pbk b,.pbx b.pbo{font-size:1.1rem}
+.stp.pbx.isopen{border-width:2px}
+.stp .unk{color:var(--muted)}
+.arr.rarr{display:flex;flex-direction:column;align-items:center;font-family:var(--mono);font-size:.74rem;line-height:1.35;white-space:nowrap}
+.arr.rarr .aa{font-size:1.15rem}
+.wS{display:none}
+@media (max-width:700px){.wL{display:none}.wS{display:inline}.stp.pbx{min-width:0;padding:5px 8px}.pbx .pbr{font-size:.78rem;gap:10px}.pbx .pbk b,.pbx b.pbo{font-size:1rem}.pbx .pbh{gap:8px}}
 #checklist{margin-top:12px}
 .clist{border:1px solid var(--line);border-radius:10px;padding:12px 16px;background:var(--bg)}
 .clist .ctop{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
@@ -923,16 +937,41 @@ function renderStrategies(){
       ${stratSVG(s,px)}
       ${s.extra?`<p class="note sx">${esc(s.extra)}</p>`:""}
       ${s.steps.length?`<div class="steps">${(()=>{const P=stepPnls(s), PI=new Map(s.steps.map((st,i)=>[st,i])), pnlOf=st=>P[PI.get(st)];
-      const num=st=>{const i=PI.get(st),a=st[2],p=P[i];
-        if(p===undefined) return a==null?"":`<span class="open" title="${a<0?"Paid":"Collected"} when it was opened">$${Math.abs(Math.round(a)).toLocaleString("en-US")} ${a<0?"paid":"collected"}</span>`;
-        const net=a==null?"":`<span class="rnet" title="Net cash of this ${/ → /.test(st[1])?"roll":"step"}: what came in minus what went out">net ${/ → /.test(st[1])?"roll ":""}${money(a)}</span>`;
-        if(p===null) return `<b class="big unk" title="Realised P&amp;L not known yet: drop your Wealthsimple export to fill it in, or type it in under Edit">–</b>${net}`;
-        return `<b class="big ${p<0?"neg":"pos"}" title="Realised ${p<0?"loss":"profit"} on what this step closed${P.derived===i?" (worked out from Banked)":""}">${money(p)}</b>${net}`};
-      return chainGroups(s).map(g=>{const stp=st=>{const [d,t,a,c]=st;return `<div class="stp${c&&CHAIN_COL[c]&&!chainOpen(s,c)?" closed":""}"${tint(s,c).replace(" class-closed","")}><span class="sd">${esc(d)}</span><span class="st">${rollHTML(t)}</span>${num(st)}</div>`};
+      // one bubble per position (sold → bought back → kept); a roll sits on the arrow between two positions with its net cash
+      const sg=v=>(v<0?"−":"+")+"$"+Math.abs(Math.round(v)).toLocaleString("en-US");
+      const nameOf=t=>t.replace(/^(Sold|Bought back|Bought|Closed)\s+/i,"").replace(/\s*\(chain done\)\s*/i,"").replace(/\s+(expired|assigned)\b.*$/i,"").trim();
+      const legNet=c=>{const L=s.legs.filter(l=>c&&l.chain===c&&l.prem!=null&&dleft(l.exp)>=0);return L.length?Math.round(L.reduce((t,l)=>t+(l.side==="short"?1:-1)*l.prem*100*l.qty,0)):null};
+      const W=(l,sm)=>`<span class="wL">${l}</span><span class="wS">${sm}</span>`;
+      const unk='<span class="unk" title="Not known yet: drop your Wealthsimple export to fill it in, or type the P&amp;L under Edit">?</span>';
+      const val=v=>v==null?unk:sg(v);
+      const row=(l,sm,v,k)=>`<div class="pbr${k?" pbk":""}"><span class="pbl">${W(l,sm)}</span><span>${v}</span></div>`;
+      const box=(b,c)=>{const closedChain=c&&CHAIN_COL[c]&&!chainOpen(s,c), paid=b.cash!=null&&b.cash<0;
+        let r="";
+        if(b.open) r+=row(paid?"Paid":"Sold",paid?"Paid":"Sold",b.cash==null?unk:`<b class="pbo ${paid?"neg":"pos"}">${sg(b.cash)}</b>`);
+        else{const cl=b.how==="expired"?["Expired","Exp."]:b.how==="assigned"?["Assigned","Asg."]:paid?["Sold","Sold"]:["Bought back","Back"];
+          r+=row(paid?"Paid":"Sold",paid?"Paid":"Sold",val(b.cash))+row(cl[0],cl[1],b.how&&!b.closeCash?"$0":val(b.closeCash));
+          r+=row(b.kept!=null&&b.kept<0?"Lost":"Kept",b.kept!=null&&b.kept<0?"Lost":"Kept",b.kept==null?unk:`<b class="${b.kept<0?"neg":"pos"}" title="Realised ${b.kept<0?"loss":"profit"}: goes to Banked${b.derived?" (worked out from Banked)":""}">${sg(b.kept)}</b>`,1)}
+        const dates=b.open?W(`open since ${esc(b.d0)}`,"open"):W(`${b.d0?esc(b.d0)+" → ":""}${esc(b.d1)}`,`${b.d0?esc(b.d0)+"–":""}${esc(b.d1)}`);
+        return `<div class="stp pbx${b.open?" isopen":""}${closedChain?" closed":""}"${tint(s,c).replace(" class-closed","")}><div class="pbh"><span class="pbn">${esc(b.name)}</span><span class="pbd">${dates}</span></div>${r}</div>`};
+      const roll=(d,n)=>`<span class="arr rarr"><span>${W("rolled "+esc(d),esc(d))}</span><span class="aa">→</span>${n==null?"":`<span class="${n<0?"neg":"pos"}" title="Net cash of the roll: new premium minus the buy-back">${W((n<0?"debit ":"credit ")+sg(n),sg(n))}</span>`}</span>`;
+      const chainHTML=g=>{const out=[];let cur=null;
+        g.items.forEach(st=>{const [d,t,a]=st, i=PI.get(st), p=P[i];
+          if(p===undefined){ if(a==null){out.push({raw:st});return}
+            if(cur){cur.open=true;out.push({box:cur})} cur={name:nameOf(t),d0:d,cash:a};return }
+          const parts=t.split(" → "), how=/\bexpired\b/i.test(parts[0])?"expired":/\bassigned\b/i.test(parts[0])?"assigned":"";
+          if(!cur) cur={name:nameOf(parts[0]),d0:"",cash:null};
+          cur.closeCash=p!=null&&cur.cash!=null?Math.round(p-cur.cash):null; cur.d1=d; cur.kept=p; cur.how=how; cur.derived=P.derived===i; out.push({box:cur});
+          if(parts.length>1){out.push({roll:[d,a]}); cur={name:nameOf(parts.slice(1).join(" → ")),d0:d,cash:cur.closeCash!=null&&a!=null?Math.round(a-cur.closeCash):null}} else cur=null});
+        if(cur){if(cur.cash==null)cur.cash=legNet(g.c);cur.open=true;out.push({box:cur})}
+        let h="",prev=null;
+        out.forEach(o=>{if(o.roll){h+=roll(o.roll[0],o.roll[1])}else{if(prev&&!prev.roll)h+='<span class="arr">→</span>';
+          h+=o.box?box(o.box,g.c):(([d,t,a,c])=>`<div class="stp"${tint(s,c).replace(" class-closed","")}><span class="sd">${esc(d)}</span><span class="st">${rollHTML(t)}</span></div>`)(o.raw)} prev=o});
+        return h};
+      return chainGroups(s).map(g=>{
         const closed=g.c&&CHAIN_COL[g.c]&&!chainOpen(s,g.c), key=s.sym+"|"+s.name+"|"+g.c;
         if(closed&&!unfolded.has(key)){const ps=g.items.map(pnlOf).filter(v=>v!==undefined), known=ps.every(v=>v!=null), net=ps.reduce((t,v)=>t+(v||0),0), first=g.items[0], last=g.items[g.items.length-1];
           return `<div class="chain"><button type="button" class="stp closed fold" data-act="fold" data-k="${esc(key)}" title="${esc(first[1])}: tap to see its ${g.items.length} steps"><span class="sd">${esc(first[0])}${last[0]!==first[0]?" – "+esc(last[0]):""}</span><span class="st">Closed · ${g.items.length} step${g.items.length>1?"s":""} ›</span>${!ps.length?"":known?`<b class="big ${net<0?"neg":"pos"}" title="Realised P&amp;L of this chain">${money(net)}</b>`:`<b class="big unk" title="Realised P&amp;L not known yet for every step">–</b>`}</button></div>`}
-        return `<div class="chain">${closed?`<button type="button" class="stp closed fold unfold" data-act="fold" data-k="${esc(key)}" title="Fold this closed chain">‹</button>`:""}${g.items.map(stp).join('<span class="arr">→</span>')}</div>`}).join('<span class="cdiv"></span>')})()}</div>`:""}
+        return `<div class="chain">${closed?`<button type="button" class="stp closed fold unfold" data-act="fold" data-k="${esc(key)}" title="Fold this closed chain">‹</button>`:""}${chainHTML(g)}</div>`}).join('<span class="cdiv"></span>')})()}</div>`:""}
       ${s.plan?`<p class="plan"><b>Plan:</b> ${esc(s.plan)}</p>`:""}
       ${editing===i?editHTML(s,i):""}
     </article>`}).join("")}</div>`;
@@ -1260,7 +1299,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer app.html is online, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-12-04.8";
+const APP_VERSION="2026-12-04.10";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
