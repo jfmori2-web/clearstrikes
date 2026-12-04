@@ -337,6 +337,7 @@ label:has(#key),#saveKey,label:has(#pass),#savePass,#pushNow,.form:has(#alertOn)
       <button class="btn" id="saveKey" type="button">Save key</button>
       <label title="Optional. Adds an Explain button to each strategy card. Saved only on this device: never synced, never in the moving code.">Anthropic API key (AI helper, this device only)<input type="password" id="aiKey" style="width:330px" autocomplete="off" placeholder="sk-ant-…"></label>
       <button class="btn" id="saveAiKey" type="button">Save AI key</button>
+      <p class="note aidisc" style="flex-basis:100%;margin:0">AI helper (optional): explanations are written automatically by Anthropic's Claude, using your own API key. They are general information only, not financial advice and not a recommendation from ClearStrikes. They can be wrong or incomplete; check every number yourself and make your own decisions. When you tap Explain, that card's numbers are sent to Anthropic.</p>
       <label>Ladder size<select id="lsize"><option value="1">Normal</option><option value="1.2">Large</option><option value="1.4">Extra large</option></select></label>
       <label>Sync passcode<input type="password" id="pass" style="width:200px" autocomplete="off"></label>
       <button class="btn" id="savePass" type="button">Save passcode</button>
@@ -737,7 +738,7 @@ async function explain(s){const id=aiId(s); if(aiOut[id]?.busy) return;
   aiOut[id]=out; renderStrategies()}
 function aiHTML(o){if(o.busy) return `<div class="aiexp"><span class="note">Claude is reading this position…</span></div>`;
   const body=o.err?`<p class="neg">${esc(o.err)}</p>`:`<p>${esc(o.text.replace(/\*\*/g,"")).replace(/\n{2,}/g,"</p><p>").replace(/\n/g,"<br>")}</p>`;
-  return `<div class="aiexp"><div class="aih"><b>AI explanation</b><button type="button" class="x" data-act="aiClose" title="Close" aria-label="Close">✕</button></div>${body}<p class="note">Written by Claude from the numbers on this card. It explains; it isn't advice. Check the numbers yourself.</p></div>`}
+  return `<div class="aiexp"><div class="aih"><b>AI explanation</b><button type="button" class="x" data-act="aiClose" title="Close" aria-label="Close">✕</button></div>${body}<p class="note">Written automatically by Anthropic's Claude, not by ClearStrikes. General information only: not financial advice or a recommendation. It can be wrong, so check the numbers yourself.</p></div>`}
 $("saveKey").onclick=()=>{key=$("key").value.trim();store.set("key",key);applyCompact();fetchQuotes()};
 $("addForm").addEventListener("submit",e=>{e.preventDefault();
   positions.push(norm({sym:$("fSym").value,kind:$("fKind").value,side:$("fSide").value,strike:$("fStrike").value,strike2:$("fStrike2").value||null,exp:$("fExp").value,qty:$("fQty").value,prem:$("fPrem").value,label:$("fLabel").value}));
