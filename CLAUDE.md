@@ -23,12 +23,18 @@ Written so a new Claude Code session (for example on Jeff's Mac, in ~/Documents/
    - `/` = `index.html`, bilingual EN/FR landing page (forwards to the app when opened as a home-screen app or with `?v=`). `/app` = `app.html`, the real app. `/demo` = `demo.html`, the demo copy with sample data. Screenshots for the landing page are in `site/`.
    - Served by Cloudflare Workers static assets (`wrangler.jsonc`, project name `clearstrikes`, `.assetsignore` keeps non-site files out). Cloudflare Workers Builds is connected to this repo and deploys on every push to `main`.
    - GitHub Pages now serves a second copy at jfmori2-web.github.io/clearstrikes/ (the old /jmoney/ address stopped working with the repo rename). Do NOT set a custom domain in GitHub Pages: it would fight Cloudflare.
-   - New domain = empty browser storage. On a new device, type the sync passcode and Finnhub key in Settings (the old "moving code" was removed on 2026-12-04 once everything moved to clearstrikes.com). Face ID passkey, push alerts and the optional Anthropic AI key must be set up again on each device.
+   - New domain = empty browser storage. On a new device, type the sync passcode and Finnhub key in Settings (the old "moving code" was removed on 2026-12-04 once everything moved to clearstrikes.com). Face ID passkey and push alerts must be set up again on each device.
 3. **Display toggles in presentation order** (PR #3, merged 2026-12-04, APP_VERSION 2026-12-04.1).
    - Demo order, 1 to 7 OFF by default: 2%/5% bands, call strikes, put strikes, spreads, side tints, 5% steps, break-even lines.
    - 8 to 14 ON by default: legend, earnings badge, label bubble, coverage pill, status pills, open credit badge, roll history.
    - Demo resets saved Display choices once per device to these defaults. The app uses the same order for its 10 switches and the same defaults on new devices, but keeps saved choices.
    - #12 "status pills" was a guess: Jeff's list had "earnings" twice. Confirm with Jeff.
+
+5. **AI helper through the site Worker** (APP_VERSION 2026-12-04.12).
+   - The `clearstrikes` Worker now has code: `worker/index.js` (set as `main` in `wrangler.jsonc`, kept out of the public site by `.assetsignore`). It serves the static site as before, plus `POST /api/ai`.
+   - `/api/ai` checks a rate limit (binding `AI_LIMIT`, 5 per minute per visitor), then the `X-Pass` header against the secret `AI_PASS` (same value as the sync passcode), then calls Claude (`claude-opus-5-5`, low effort) with the secret `ANTHROPIC_API_KEY`. The prompts live in the Worker; only modes `portfolio` and `explain` are accepted.
+   - Both secrets are set by Jeff in the Cloudflare dashboard (Workers & Pages → clearstrikes → Settings → Variables and Secrets). Never put the key in a file or in the browser; the app never calls api.anthropic.com directly.
+   - App: "Ask Claude" button on the Strategies bar (all open positions, short recommendation) and "Explain" on each strategy card, shown only when the device has the sync passcode. Disclaimer in Settings and under every answer. Hidden in the demo.
 
 ## Decisions
 
