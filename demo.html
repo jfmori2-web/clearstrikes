@@ -386,11 +386,14 @@ const LS="jmoneyDemo.v2";
 const store={get(k,d){try{const v=localStorage.getItem(LS+"."+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
              set(k,v){try{localStorage.setItem(LS+"."+k,JSON.stringify(v))}catch(e){}}};
 // Display switches (Display panel above Add a position), remembered per device
-const DISP_KEYS=[["steps","5% steps from the price (Positions)"],["bands","2% and 5% bands"],["tints","Side tints (magenta puts, blue calls)"],["be","Break-even lines on strategy ladders"],
-  ["credit","Open credit badge"],["earn","Earnings badge"],["legend","Legend (colours and symbols)"],["pills","Status pills"],["cov","Coverage pill"],["history","Roll history on strategy cards"],
-  ["bubbles","Label bubbles on the ladders"],["puts","Put strikes"],["calls","Call strikes"],["spreads","Spreads"]];
-var DISP=Object.assign(Object.fromEntries(DISP_KEYS.map(([k])=>[k,k!=="legend"&&k!=="tints"])),store.get("disp",{}));
-if(!store.get("tintsOff1",false)){DISP.tints=false;store.set("disp",DISP);store.set("tintsOff1",true)} // one-time: switch side tints off (can still be turned on under Display)
+const DISP_KEYS=[["bands","2% and 5% bands"],["calls","Call strikes"],["puts","Put strikes"],["spreads","Spreads"],["tints","Side tints (magenta puts, blue calls)"],
+  ["steps","5% steps from the price (Positions)"],["be","Break-even lines on strategy ladders"],
+  ["legend","Legend (colours and symbols)"],["earn","Earnings badge"],["bubbles","Label bubbles on the ladders"],["cov","Coverage pill"],["pills","Status pills"],
+  ["credit","Open credit badge"],["history","Roll history on strategy cards"]];
+// listed in presentation order: the first 7 start off, the rest start on
+const DISP_OFF=["bands","calls","puts","spreads","tints","steps","be"], DISP_DEF=()=>Object.fromEntries(DISP_KEYS.map(([k])=>[k,!DISP_OFF.includes(k)]));
+var DISP=Object.assign(DISP_DEF(),store.get("disp",{}));
+if(!store.get("dispPres1",false)){DISP=DISP_DEF();store.set("disp",DISP);store.set("dispPres1",true)} // one-time: reset to the presentation defaults
 // line speaker icons (outline, drawn in the text colour so they follow light/dark and themes)
 var SPK_SVG=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 var SPK_ON=SPK_SVG('<path d="M15 8a5 5 0 0 1 0 8"/><path d="M17.7 5a9 9 0 0 1 0 14"/><path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"/>');
@@ -1215,7 +1218,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-12-03.2";
+const APP_VERSION="2026-12-04.1";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};

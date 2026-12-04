@@ -375,9 +375,11 @@ const LS="jeffOptionsLadder.v1";
 const store={get(k,d){try{const v=localStorage.getItem(LS+"."+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
              set(k,v){try{localStorage.setItem(LS+"."+k,JSON.stringify(v))}catch(e){}}};
 // Display switches (Settings → Display), remembered per device
-const DISP_KEYS=[["steps","5% steps from the price (Positions)"],["bands","2% and 5% bands"],["tints","Side tints (purple puts, blue calls)"],["be","Break-even lines on strategy ladders"],
-  ["credit","Open credit badge"],["earn","Earnings badge"],["legend","Legend (colours and symbols)"],["pills","Status pills"],["cov","Coverage pill"],["history","Roll history on strategy cards"]];
-var DISP=Object.assign(Object.fromEntries(DISP_KEYS.map(([k])=>[k,k!=="legend"&&k!=="tints"])),store.get("disp",{}));
+const DISP_KEYS=[["bands","2% and 5% bands"],["tints","Side tints (purple puts, blue calls)"],["steps","5% steps from the price (Positions)"],["be","Break-even lines on strategy ladders"],
+  ["legend","Legend (colours and symbols)"],["earn","Earnings badge"],["cov","Coverage pill"],["pills","Status pills"],["credit","Open credit badge"],["history","Roll history on strategy cards"]];
+// same order as the demo; the first 4 start off on a new device, your saved choices are kept
+const DISP_OFF=["bands","tints","steps","be"];
+var DISP=Object.assign(Object.fromEntries(DISP_KEYS.map(([k])=>[k,!DISP_OFF.includes(k)])),store.get("disp",{}));
 if(!store.get("tintsOff1",false)){DISP.tints=false;store.set("disp",DISP);store.set("tintsOff1",true)} // one-time: switch side tints off (can still be turned on in Settings → Display)
 // line speaker icons (outline, drawn in the text colour so they follow light/dark and themes)
 var SPK_SVG=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -1214,7 +1216,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer app.html is online, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-12-03.2";
+const APP_VERSION="2026-12-04.1";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
