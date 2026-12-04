@@ -689,13 +689,6 @@ function aiSummary(s){const px=priceOf(s.sym), L=[];
   L.push(open.length?"Open legs:":"Open legs: none");
   open.forEach(l=>L.push("- "+legLine(l,px)));
   return L.join("\n")}
-function portfolioSummary(){const L=[], open=posList().filter(p=>dleft(p.exp)>=0);
-  [...new Set(open.map(p=>p.sym))].forEach(sym=>{const px=priceOf(sym);
-    L.push(`${sym}: stock at ${px?"$"+fmt(px):"unknown price"}${earnLine(sym)}`);
-    open.filter(p=>p.sym===sym).forEach(p=>L.push("- "+legLine(p,px)+(p.label?` (${p.label})`:"")))});
-  if(strats.length){L.push("","Strategies (realised and open premium):");
-    strats.forEach(s=>L.push(`- ${s.name} on ${s.sym}: `+s.stats.filter(([l,v,f])=>v!=null&&f!=="cov").map(([l,v,f])=>`${l} ${f==="n#"?v:usd2(v)}`).join(", ")))}
-  return L.join("\n")||"No open positions."}
 async function askAI(id,mode,summary){if(aiOut[id]?.busy) return;
   aiOut[id]={busy:true}; renderStrategies();
   let out;
@@ -708,9 +701,27 @@ async function askAI(id,mode,summary){if(aiOut[id]?.busy) return;
   }catch(e){out={err:"Couldn't reach the AI helper. Check your connection."}}
   aiOut[id]=out; renderStrategies()}
 const explain=s=>askAI(aiId(s),"explain",aiSummary(s));
-const askAll=()=>askAI("__all","portfolio",portfolioSummary());
-function aiHTML(o,title="AI explanation",k=""){if(o.busy) return `<div class="aiexp"><span class="note">Claude is reading ${k?"your positions":"this position"}…</span></div>`;
-  const body=o.err?`<p class="neg">${esc(o.err)}</p>`:`<p>${esc(o.text.replace(/\*\*/g,"")).replace(/\n{2,}/g,"</p><p>").replace(/\n/g,"<br>")}</p>`;
+const askAll=async()=>{if(aiOut.__all?.busy) return;
+  const ids=strats.map((s,i)=>"S"+(i+1));
+  aiOut.__all={busy:true}; renderStrategies();
+  let out;
+  try{const r=await fetch("/api/ai",{method:"POST",headers:{"content-type":"application/json","X-Pass":pass},
+      body:JSON.stringify({mode:"plans",summary:strats.map((s,i)=>`[${ids[i]}]\n`+aiSummary(s)).join("\n\n")})});
+    const j=await r.json().catch(()=>null);
+    if(r.status===401) out={err:"The passcode wasn't accepted. Check the sync passcode under Settings."};
+    else if(r.status===429) out={err:"That's 5 questions this minute. Wait a minute and try again."};
+    else if(!r.ok||!j||!Array.isArray(j.takes)) out={err:(j&&j.error)||`The AI helper isn't available right now (${r.status}).`};
+    else{const day=shortDate(isoToday()); let n=0;
+      j.takes.forEach(t=>{const i=ids.indexOf(t.id), s=strats[i]; if(!s) return;
+        if(s.planBy!=="claude") s.planMine=s.plan||""; // keep your own plan once, for "Put my plans back"
+        s.plan=t.take; s.planBy="claude"; s.planDate=day; n++});
+      if(n) stratChanged(false);
+      out={text:(j.overall||"")+(n<strats.length?`\n(${strats.length-n} card${strats.length-n>1?"s":""} got no take; ${strats.length-n>1?"they keep":"it keeps"} the old plan.)`:""), n}}
+  }catch(e){out={err:"Couldn't reach the AI helper. Check your connection."}}
+  aiOut.__all=out; renderStrategies()};
+function undoPlans(){strats.forEach(s=>{if(s.planBy==="claude"){s.plan=s.planMine||"";delete s.planBy;delete s.planDate;delete s.planMine}}); delete aiOut.__all; stratChanged()}
+function aiHTML(o,title="AI explanation",k=""){if(o.busy) return `<div class="aiexp"><span class="note">Claude is reading ${k?"your strategies":"this position"}…</span></div>`;
+  const body=o.err?`<p class="neg">${esc(o.err)}</p>`:`${o.text?`<p>${esc(o.text.replace(/\*\*/g,"")).replace(/\n{2,}/g,"</p><p>").replace(/\n/g,"<br>")}</p>`:""}${o.n?`<p class="note">Each card's Plan line now shows Claude's take.</p>`:""}`;
   return `<div class="aiexp"><div class="aih"><b>${esc(title)}</b><button type="button" class="x" data-act="aiClose"${k?` data-k="${k}"`:""} title="Close" aria-label="Close">✕</button></div>${body}<p class="note">Written automatically by Anthropic's Claude, not by ClearStrikes. General information only: not financial advice or a recommendation from ClearStrikes. It can be wrong, so check the numbers yourself and make your own decisions.</p></div>`}
 $("savePass").addEventListener("click",()=>renderStrategies());
 $("saveKey").onclick=()=>{key=$("key").value.trim();store.set("key",key);applyCompact();fetchQuotes()};
@@ -806,7 +817,7 @@ const nstrat=x=>({sym:String(x.sym||"TSLA").toUpperCase(),name:x.name||"Strategy
   legs:(x.legs||[]).map(l=>({kind:l.kind==="put"?"put":"call",side:l.side==="long"?"long":"short",strike:+l.strike,...(l.strike2?{strike2:+l.strike2}:{}),exp:l.exp,qty:+l.qty||1,prem:l.prem==null||l.prem===""?null:+l.prem,label:l.label||"",...(l.chain?{chain:String(l.chain)}:{})})),
   marks:(x.marks||[]).map(m=>({v:+m.v,t:m.t||""})),stats:addBanked((x.stats||[]).map(a=>[a[0]||"",+a[1]||0,...(a[2]?[a[2]]:[])])),
   extra:x.extra||"",steps:(x.steps||[]).map(a=>{const r=[a[0]||"",a[1]||"",a[2]==null||a[2]===""?null:+a[2]],c=a[3]?String(a[3]):"",p=a[4]==null||a[4]===""||isNaN(+a[4])?null:+a[4];
-    if(c||p!=null)r.push(c); if(p!=null)r.push(p); return r}),plan:x.plan||""});
+    if(c||p!=null)r.push(c); if(p!=null)r.push(p); return r}),plan:x.plan||"",...(x.planBy==="claude"?{planBy:"claude",planDate:String(x.planDate||""),planMine:String(x.planMine||"")}:{})});
 // a step that closes something (a roll, a buy-back, an expiry): its box shows the realised P&L of what it closed
 const isClose=st=>st[4]!=null||/ → /.test(st[1])||/^(Bought back|Closed)\b/i.test(st[1])||/\b(expired|assigned|chain done)\b/i.test(st[1]);
 // realised P&L per step: stored (import or typed in), or worked out from Banked when only one closing step on the card is missing it
@@ -953,8 +964,8 @@ function renderStrategies(){
   const cls=(v,f)=>f?"":v<0?"neg":v>0?"pos":"";
   let bank=0,open=0; strats.forEach(s=>s.stats.forEach(([l,v])=>{if(/^Banked/i.test(l))bank+=v;if(/^Open credit/i.test(l))open+=v}));
   box.innerHTML=`<div class="sbar"><div class="stotals" style="margin:0"><span>From the export of ${esc(stratsAsof)}${stratsEdited?` · edited ${esc(stratsEdited)}`:""}</span><span>Banked <b class="${bank<0?"neg":"pos"}">${money(bank)}</b></span><span>Open credit <b class="pos">${money(open)}</b></span></div>
-    <span style="margin-left:auto;display:flex;gap:8px">${aiOn()?`<button class="btn" data-act="askAll" title="Send your open positions to Claude for a short recommendation">${aiOut.__all?.busy?"Asking…":"Ask Claude"}</button>`:""}<button class="btn" data-act="newStrat">+ New strategy</button></span></div>
-  ${aiOn()&&aiOut.__all?aiHTML(aiOut.__all,"Claude's take on your open positions","__all"):""}
+    <span style="margin-left:auto;display:flex;gap:8px">${aiOn()?`<button class="btn" data-act="askAll" title="Send your strategies to Claude: each card's Plan line becomes Claude's short take">${aiOut.__all?.busy?"Asking…":"Ask Claude"}</button>`:""}${aiOn()&&strats.some(s=>s.planBy==="claude")?`<button class="btn" data-act="aiUndo" title="Put back the plans you had before Claude's takes">Put my plans back</button>`:""}<button class="btn" data-act="newStrat">+ New strategy</button></span></div>
+  ${aiOn()&&aiOut.__all?aiHTML(aiOut.__all,`Claude · ${shortDate(isoToday())}`,"__all"):""}
   <div class="sgrid">${strats.map((s,i)=>{const px=priceOf(s.sym);const sts=s.legs.filter(l=>l.side==="short").map(l=>state(l,px));
     const worst=sts.includes("bad")?"bad":sts.includes("warn")?"warn":sts.includes("ok")?"ok":"neutral";
     return `<article class="scard ${worst==="bad"?"bad":""}" data-i="${i}">
@@ -1001,7 +1012,7 @@ function renderStrategies(){
         if(closed&&!unfolded.has(key)){const ps=g.items.map(pnlOf).filter(v=>v!==undefined), known=ps.every(v=>v!=null), net=ps.reduce((t,v)=>t+(v||0),0), first=g.items[0], last=g.items[g.items.length-1];
           return `<div class="chain"><button type="button" class="stp closed fold" data-act="fold" data-k="${esc(key)}" title="${esc(first[1])}: tap to see its ${g.items.length} steps"><span class="sd">${esc(first[0])}${last[0]!==first[0]?" – "+esc(last[0]):""}</span><span class="st">Closed · ${g.items.length} step${g.items.length>1?"s":""} ›</span>${!ps.length?"":known?`<b class="big ${net<0?"neg":"pos"}" title="Realised P&amp;L of this chain">${money(net)}</b>`:`<b class="big unk" title="Realised P&amp;L not known yet for every step">–</b>`}</button></div>`}
         return `<div class="chain">${closed?`<button type="button" class="stp closed fold unfold" data-act="fold" data-k="${esc(key)}" title="Fold this closed chain">‹</button>`:""}${chainHTML(g)}</div>`}).join('<span class="cdiv"></span>')})()}</div>`:""}
-      ${s.plan?`<p class="plan"><b>Plan:</b> ${esc(s.plan)}</p>`:""}
+      ${s.plan?`<p class="plan">${s.planBy==="claude"?`<b title="Written by Anthropic's Claude, not by ClearStrikes. General information only, not financial advice. Edit it to make it your own plan.">Claude's take${s.planDate?" · "+esc(s.planDate):""}:</b>`:"<b>Plan:</b>"} ${esc(s.plan)}</p>`:""}
       ${aiOn()&&aiOut[aiId(s)]?aiHTML(aiOut[aiId(s)]):""}
       ${editing===i?editHTML(s,i):""}
     </article>`}).join("")}</div>`;
@@ -1018,6 +1029,7 @@ $("stratView").addEventListener("change",e=>{const el=e.target;
   else if(/^steps\.\d+\.3$/.test(p)){const st=s.steps[+p.split(".")[1]]; st[3]=v||""; if(!v&&st[4]==null) st.length=3}
   else if(/^steps\.\d+\.4$/.test(p)){const st=s.steps[+p.split(".")[1]]; if(v==null){st.length=Math.min(st.length,4);if(!st[3])st.length=3} else {st[3]=st[3]||"";st[4]=v}}
   else setPath(s,p,v);
+  if(p==="plan"){delete s.planBy;delete s.planDate;delete s.planMine}
   if(/^stats\.\d+\.1$/.test(p)&&v==null) setPath(s,p,0);
   stratChanged(!/^(extra|plan|steps\.\d+\.[01]|stats\.\d+\.0|marks\.\d+\.t)$/.test(p));
 });
@@ -1028,6 +1040,7 @@ $("stratView").addEventListener("click",e=>{const b=e.target.closest("[data-act]
   if(act==="edit"){editing=i;renderStrategies();return}
   if(act==="explain"){explain(s);return}
   if(act==="askAll"){askAll();return}
+  if(act==="aiUndo"){undoPlans();return}
   if(act==="aiClose"){delete aiOut[b.dataset.k||aiId(s)];renderStrategies();return}
   if(act==="done"){editing=null;document.activeElement.blur();renderStrategies();return}
   if(act==="delStrat"){if(b.dataset.sure){strats.splice(i,1);editing=null;return stratChanged()}b.dataset.sure=1;b.textContent="Tap again to delete";return}
@@ -1332,7 +1345,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer app.html is online, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-12-04.12";
+const APP_VERSION="2026-12-04.13";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};

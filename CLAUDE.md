@@ -30,11 +30,11 @@ Written so a new Claude Code session (for example on Jeff's Mac, in ~/Documents/
    - Demo resets saved Display choices once per device to these defaults. The app uses the same order for its 10 switches and the same defaults on new devices, but keeps saved choices.
    - #12 "status pills" was a guess: Jeff's list had "earnings" twice. Confirm with Jeff.
 
-5. **AI helper through the site Worker** (APP_VERSION 2026-12-04.12).
+5. **AI helper through the site Worker** (APP_VERSION 2026-12-04.12, per-card takes in .13).
    - The `clearstrikes` Worker now has code: `worker/index.js` (set as `main` in `wrangler.jsonc`, kept out of the public site by `.assetsignore`). It serves the static site as before, plus `POST /api/ai`.
-   - `/api/ai` checks a rate limit (binding `AI_LIMIT`, 5 per minute per visitor), then the `X-Pass` header against the secret `AI_PASS` (same value as the sync passcode), then calls Claude (`claude-opus-5-5`, low effort) with the secret `ANTHROPIC_API_KEY`. The prompts live in the Worker; only modes `portfolio` and `explain` are accepted.
-   - Both secrets are set by Jeff in the Cloudflare dashboard (Workers & Pages → clearstrikes → Settings → Variables and Secrets). Never put the key in a file or in the browser; the app never calls api.anthropic.com directly.
-   - App: "Ask Claude" button on the Strategies bar (all open positions, short recommendation) and "Explain" on each strategy card, shown only when the device has the sync passcode. Disclaimer in Settings and under every answer. Hidden in the demo.
+   - `/api/ai` checks a rate limit (binding `AI_LIMIT`, 5 per minute per visitor), then the `X-Pass` header against the secret `AI_PASS` (same value as the sync passcode), then calls Claude (`claude-opus-5-5`, low effort) with the secret `ANTHROPIC_API_KEY`. The prompts live in the Worker; only modes `plans` (one short take per strategy, as JSON via structured outputs) and `explain` are accepted.
+   - Both secrets are set by Jeff in the Cloudflare dashboard: Workers & Pages → clearstrikes → Settings → **Runtime** variables and secrets (Production), "Secret" box ticked. Not the Builds variables lower down: the running Worker can't see those. Never put the key in a file or in the browser; the app never calls api.anthropic.com directly.
+   - App: "Ask Claude" button on the Strategies bar writes Claude's short take into each card's Plan line (labelled "Claude's take · date", saved and synced; fields `planBy`, `planDate`, `planMine` keep the old plan for "Put my plans back"; editing the plan makes it the user's again) and "Explain" on each strategy card, shown only when the device has the sync passcode. Disclaimer in Settings and under every answer. Hidden in the demo.
 
 ## Decisions
 

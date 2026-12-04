@@ -5,11 +5,12 @@
 // secret AI_PASS (the same passcode the app already uses for sync). Both checks run before Claude is called.
 
 const PROMPTS = {
-  // the whole portfolio: a short recommendation
-  portfolio: `You review an options trader's open positions for a small panel in their tracking app.
-Write at most about 200 words, in plain English, as a short list: one line per position or strategy that deserves attention, then one closing line on the portfolio as a whole.
-For each line, say where it stands (distance from the sold strike, days left, earnings before expiry) and which of hold, roll or close looks most sensible and why, in one sentence.
-Use only the numbers given; if something needed is missing, say so. Don't predict prices. No headings, no bold, no tables.
+  // every strategy card: one short take each, written into the card's Plan line
+  plans: `You write a short take for each options strategy a trader holds, shown as one line on each strategy card in their tracking app.
+For every strategy given (ids S1, S2, ...), write one take of at most 25 words: where it stands (distance from the sold strike, days left, earnings before expiry if relevant) and which of hold, roll or close looks sensible, with the price or date that would change that.
+Match this style: "Roll the short call up and out for a credit if NVDA gets near $195. Never sell below the break-even."
+Also write "overall": one sentence of at most 20 words on the portfolio as a whole.
+Use only the numbers given; if something needed is missing, say so briefly. Don't predict prices. Plain text, no bold.
 This is general information for the trader to weigh, not personal financial advice.`,
   // one strategy card: explain, don't recommend
   explain: `You explain an options position to the trader who holds it, in plain English, for a small card in their tracking app.
@@ -18,6 +19,18 @@ Write about 120 to 170 words, as two short paragraphs and then a short list:
 2. What would have to happen for it to go well or badly before expiry, including earnings if they fall before expiry.
 3. The usual choices, as 3 short bullet lines starting with "Hold:", "Roll:" and "Close:", each saying what that choice would mean for this position (its trade-off), not whether to do it.
 You explain; you do not recommend or pick one choice. Use only the numbers given; if something needed is missing, say so in one line. Don't predict prices. No headings, no bold, no tables.`,
+};
+const PLANS_FORMAT = {
+  type: "json_schema",
+  schema: {
+    type: "object",
+    properties: {
+      overall: { type: "string" },
+      takes: { type: "array", items: { type: "object", properties: { id: { type: "string" }, take: { type: "string" } }, required: ["id", "take"], additionalProperties: false } },
+    },
+    required: ["overall", "takes"],
+    additionalProperties: false,
+  },
 };
 const MAX_INPUT = 12000; // characters of position summary; far more than a real portfolio needs
 
@@ -62,10 +75,10 @@ async function handleAI(request, env) {
       body: JSON.stringify({
         model: "claude-opus-5-5",
         max_tokens: 2000,
-        output_config: { effort: "low" },
+        output_config: mode === "plans" ? { effort: "low", format: PLANS_FORMAT } : { effort: "low" },
         fallbacks: "default",
         system: PROMPTS[mode],
-        messages: [{ role: "user", content: (mode === "portfolio" ? "My open positions:\n\n" : "Explain this position:\n\n") + summary }],
+        messages: [{ role: "user", content: (mode === "plans" ? "My strategies:\n\n" : "Explain this position:\n\n") + summary }],
       }),
     });
     j = await r.json().catch(() => null);
@@ -80,6 +93,16 @@ async function handleAI(request, env) {
   if (j.stop_reason === "refusal") return json({ error: "Claude declined to answer this one." });
   const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("").trim();
   if (!text) return json({ error: "No answer came back. Try again." }, 502);
+  if (mode === "plans") {
+    try {
+      const o = JSON.parse(text);
+      const takes = (o.takes || []).filter((t) => t && typeof t.id === "string" && typeof t.take === "string" && t.take.trim()).map((t) => ({ id: t.id, take: t.take.trim() }));
+      if (!takes.length) throw 0;
+      return json({ overall: String(o.overall || "").trim(), takes });
+    } catch {
+      return json({ error: j.stop_reason === "max_tokens" ? "The answer was cut short. Try again." : "Claude's answer couldn't be read. Try again." }, 502);
+    }
+  }
   return json({ text: text + (j.stop_reason === "max_tokens" ? " …" : "") });
 }
 
