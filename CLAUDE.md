@@ -14,11 +14,15 @@ Written so a new Claude Code session (for example on Jeff's Mac, in ~/Documents/
 
 1. **Rebrand JMONEY to ClearStrikes** (PR #1, merged 2026-12-03, APP_VERSION 2026-12-03.1).
    - App and demo renamed to ClearStrikes. Brand logos are in `brand/` (light, dark, icon as SVG + PNG), PWA icons in `icons/`, app icon `clearstrikes-icon.png`.
-   - Old internal names were kept on purpose so Jeff's data and alerts keep working: localStorage keys `jeffOptionsLadder.v1` and `jmoneyDemo.v2`, sessionStorage `jmoneyTriedVersion`, worker URLs `jmoney-sync` / `jmoney-alerts` on jfmori.workers.dev, files `jmoney-alerts-worker.js`, `JMONEY_Investment.html`, `JMONEY-User-Guide.pdf` (its content still says JMONEY). Don't rename these without a migration plan.
+   - Old internal names kept on purpose so Jeff's data and alerts keep working: localStorage key `jeffOptionsLadder.v1` (holds the settings on each device) and the worker URLs `jmoney-sync` / `jmoney-alerts` on jfmori.workers.dev. Don't rename these without a migration plan.
+4. **JMONEY cleanup** (PRs #4 and #6, merged 2026-12-04, APP_VERSION 2026-12-04.3).
+   - `JMONEY_Investment.html` (an early standalone copy) and `JMONEY-User-Guide.pdf` were removed from the repo and the site.
+   - Renamed: `jmoney-alerts-worker.js` to `alerts-worker.js`, demo storage `jmoneyDemo.v2` to `clearstrikesDemo.v1` (demo settings reset once), sessionStorage `jmoneyTriedVersion` to `clearstrikesTriedVersion`, notification tag to `clearstrikes`.
+   - Only `main` is left on GitHub; merged branches were deleted. The repo was renamed from `jmoney` to `clearstrikes` on 2026-12-04.
 2. **clearstrikes.com setup** (PR #2, merged 2026-12-04).
    - `/` = `index.html`, bilingual EN/FR landing page (forwards to the app when opened as a home-screen app or with `?v=`). `/app` = `app.html`, the real app. `/demo` = `demo.html`, the demo copy with sample data. Screenshots for the landing page are in `site/`.
    - Served by Cloudflare Workers static assets (`wrangler.jsonc`, project name `clearstrikes`, `.assetsignore` keeps non-site files out). Cloudflare Workers Builds is connected to this repo and deploys on every push to `main`.
-   - GitHub Pages still serves the old address (jfmori2-web.github.io/jmoney/) in parallel so Jeff can move devices at his own pace. Do NOT set a custom domain in GitHub Pages: it would redirect the old address and fight Cloudflare.
+   - GitHub Pages now serves a second copy at jfmori2-web.github.io/clearstrikes/ (the old /jmoney/ address stopped working with the repo rename). Do NOT set a custom domain in GitHub Pages: it would fight Cloudflare.
    - New domain = empty browser storage. The app's Settings has a "moving code" (`CS1.<base64>`) that carries the sync passcode, Finnhub key and display prefs to a new device. Face ID passkey and push alerts must be turned on again on each device.
 3. **Display toggles in presentation order** (PR #3, merged 2026-12-04, APP_VERSION 2026-12-04.1).
    - Demo order, 1 to 7 OFF by default: 2%/5% bands, call strikes, put strikes, spreads, side tints, 5% steps, break-even lines.
@@ -30,7 +34,7 @@ Written so a new Claude Code session (for example on Jeff's Mac, in ~/Documents/
 
 - **Name and company:** ClearStrikes (the company name too, replacing "JMoney Investment"). Slogan: "See your strikes in a flash".
 - **Brand:** DM Sans ExtraBold, a lightning bolt replaces the S. Light theme navy #0F1B2D + orange #E8772E; dark theme white + gold #E8B931. Current logos are placeholders until a designer makes final ones.
-- **Repo is still named `jmoney`.** Renaming it on GitHub kept reverting, so it was left. The local git remote must point to `https://github.com/jfmori2-web/jmoney.git`. If it's ever renamed, the GitHub Pages path changes, so the service worker and push alerts need re-enabling on each device and iPhone home-screen apps need re-adding.
+- **Repo is named `clearstrikes`** (renamed from `jmoney` on 2026-12-04; GitHub redirects the old repo URL). The local git remote is `https://github.com/jfmori2-web/clearstrikes.git`. Devices that used the old github.io/jmoney/ address need clearstrikes.com instead: re-add the home-screen app and turn alerts on again there.
 - **French is required** (Quebec): the website and any pitch materials need an FR version.
 - **Goal:** pitch ClearStrikes to National Bank first, then Wealthsimple, for a consulting/design role. Pitch doc (EN/FR): https://claude.ai/artifact/K9tLD3RihgRUaQcf7oUKZA
 - **Domain:** clearstrikes.com, registered at Cloudflare.
@@ -41,7 +45,7 @@ Written so a new Claude Code session (for example on Jeff's Mac, in ~/Documents/
 2. Make the change. If it touches app features, update both `app.html` and `demo.html`, and bump `APP_VERSION` in both (format `YYYY-MM-DD.N`, e.g. `2026-12-04.2`). Devices compare this number with the copy on GitHub and reload when it changes.
 3. Ask Jeff before pushing.
 4. Commit, then either push straight to `origin main`, or push a branch and open a pull request and merge it.
-5. A push to `main` deploys automatically: GitHub Pages updates the old github.io address, and Cloudflare Workers Builds updates clearstrikes.com. Check that both checks go green.
+5. A push to `main` deploys automatically: Cloudflare Workers Builds updates clearstrikes.com, and GitHub Pages updates the github.io copy. Check that both checks go green.
 6. Never commit the Finnhub key or sync passcode.
 
 ## What's left to do
@@ -50,9 +54,8 @@ Written so a new Claude Code session (for example on Jeff's Mac, in ~/Documents/
 - **Cloudflare check:** it failed once on the PR #3 branch but passed after the merge to `main`. Keep an eye on it; if it fails again, read the build log in the Cloudflare dashboard.
 - **Confirm #12** (status pills) with Jeff.
 - **Check sync on the new domain:** it's unverified whether the `jmoney-sync` worker accepts requests from the clearstrikes.com origin (the alerts worker allows any origin).
-- Redeploy the alerts worker so its notification text says ClearStrikes; regenerate the user guide PDF with the new name.
+- Redeploy the alerts worker (`alerts-worker.js`) so its notification text says ClearStrikes. Make a new ClearStrikes user guide if one is wanted (the JMONEY one was removed).
 - Update the pitch doc (new name, clearstrikes.com demo link).
 - Trademark: find an agent for CIPO (Canada) and USPTO (US) filings.
 - Show it to National Bank.
-- Later: once all of Jeff's devices use clearstrikes.com, make the old github.io address forward there.
-- Optional: try the GitHub repo rename to `clearstrikes` again.
+- Later: consider turning GitHub Pages off once nothing uses the github.io copy.
