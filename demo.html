@@ -114,6 +114,7 @@ button.stp.unfold{align-self:stretch;justify-content:center;font-size:1.1rem;pad
 .stp .open{color:var(--muted);font-family:var(--mono);font-size:.78rem}
 .stp b.big{font-size:1.05rem}
 .stp b.unk{color:var(--muted);font-weight:500}
+.stp .rnet{color:var(--muted);font-family:var(--mono);font-size:.72rem}
 #checklist{margin-top:12px}
 .clist{border:1px solid var(--line);border-radius:10px;padding:12px 16px;background:var(--bg)}
 .clist .ctop{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
@@ -926,9 +927,9 @@ function renderStrategies(){
       ${s.steps.length?`<div class="steps">${(()=>{const P=stepPnls(s), PI=new Map(s.steps.map((st,i)=>[st,i])), pnlOf=st=>P[PI.get(st)];
       const num=st=>{const i=PI.get(st),a=st[2],p=P[i];
         if(p===undefined) return a==null?"":`<span class="open" title="${a<0?"Paid":"Collected"} when it was opened">$${Math.abs(Math.round(a)).toLocaleString("en-US")} ${a<0?"paid":"collected"}</span>`;
-        const net=a==null?"":` · net cash of this step ${money(a)}`;
-        if(p===null) return `<b class="big unk" title="Realised P&amp;L not known yet: drop your Wealthsimple export to fill it in, or type it in under Edit${net}">–</b>`;
-        return `<b class="big ${p<0?"neg":"pos"}" title="Realised ${p<0?"loss":"profit"} on what this step closed${P.derived===i?" (worked out from Banked)":""}${net}">${money(p)}</b>`};
+        const net=a==null?"":`<span class="rnet" title="Net cash of this ${/ → /.test(st[1])?"roll":"step"}: what came in minus what went out">net ${/ → /.test(st[1])?"roll ":""}${money(a)}</span>`;
+        if(p===null) return `<b class="big unk" title="Realised P&amp;L not known yet: drop your Wealthsimple export to fill it in, or type it in under Edit">–</b>${net}`;
+        return `<b class="big ${p<0?"neg":"pos"}" title="Realised ${p<0?"loss":"profit"} on what this step closed${P.derived===i?" (worked out from Banked)":""}">${money(p)}</b>${net}`};
       return chainGroups(s).map(g=>{const stp=st=>{const [d,t,a,c]=st;return `<div class="stp${c&&CHAIN_COL[c]&&!chainOpen(s,c)?" closed":""}"${tint(s,c).replace(" class-closed","")}><span class="sd">${esc(d)}</span><span class="st">${rollHTML(t)}</span>${num(st)}</div>`};
         const closed=g.c&&CHAIN_COL[g.c]&&!chainOpen(s,g.c), key=s.sym+"|"+s.name+"|"+g.c;
         if(closed&&!unfolded.has(key)){const ps=g.items.map(pnlOf).filter(v=>v!==undefined), known=ps.every(v=>v!=null), net=ps.reduce((t,v)=>t+(v||0),0), first=g.items[0], last=g.items[g.items.length-1];
@@ -1261,7 +1262,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-12-04.7";
+const APP_VERSION="2026-12-04.8";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
