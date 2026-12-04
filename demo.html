@@ -110,7 +110,10 @@ button.stp.unfold{align-self:stretch;justify-content:center;font-size:1.1rem;pad
 .sstats em{font-style:normal;font-size:.78rem;color:var(--muted)}
 .earn{display:inline-block;font-size:.75rem;font-weight:500;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 9px;white-space:nowrap}
 .earn.soon{background:var(--warn-soft);color:var(--warn);border-color:transparent}
-.shead .earn{align-self:center} .earn.ocred{color:var(--ok);font-weight:600}
+.shead .earn{align-self:center} .earn.ocred{color:var(--ink);font-weight:600;background:none;font-family:inherit;cursor:pointer} .earn.ocred:hover{border-color:var(--muted)}
+.stp .open{color:var(--muted);font-family:var(--mono);font-size:.78rem}
+.stp b.big{font-size:1.05rem}
+.stp b.unk{color:var(--muted);font-weight:500}
 #checklist{margin-top:12px}
 .clist{border:1px solid var(--line);border-radius:10px;padding:12px 16px;background:var(--bg)}
 .clist .ctop{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
@@ -389,7 +392,7 @@ const store={get(k,d){try{const v=localStorage.getItem(LS+"."+k);return v==null?
 const DISP_KEYS=[["bands","2% and 5% bands"],["calls","Call strikes"],["puts","Put strikes"],["spreads","Spreads"],["tints","Side tints (magenta puts, blue calls)"],
   ["steps","5% steps from the price (Positions)"],["be","Break-even lines on strategy ladders"],
   ["legend","Legend (colours and symbols)"],["earn","Earnings badge"],["bubbles","Label bubbles on the ladders"],["cov","Coverage pill"],["pills","Status pills"],
-  ["credit","Open credit badge"],["history","Roll history on strategy cards"]];
+  ["credit","Open premium badge (+ collected / − paid)"],["history","Roll history on strategy cards"]];
 // listed in presentation order: the first 7 start off, the rest start on
 const DISP_OFF=["bands","calls","puts","spreads","tints","steps","be"], DISP_DEF=()=>Object.fromEntries(DISP_KEYS.map(([k])=>[k,!DISP_OFF.includes(k)]));
 var DISP=Object.assign(DISP_DEF(),store.get("disp",{}));
@@ -510,10 +513,16 @@ async function fetchEarnings(syms){
 const earnOf=s=>{const m=earnManual[s]; if(m&&dleft(m)>=0) return {date:m,src:"typed in"}; const c=earnCache[s]; return c&&c.date&&dleft(c.date)>=0?{date:c.date,src:"Finnhub"+(c.hour==="bmo"?", before the open":c.hour==="amc"?", after the close":"")}:null};
 function earnBadge(sym){const e=earnOf(sym); if(!e) return ""; const d=dleft(e.date);
   return `<span class="earn${d<=14?" soon":""}" title="Next earnings ${e.date} (${e.src})">Earnings ${shortDate(e.date)} · ${d===0?"today":d+"d"}</span>`}
-// premium collected on the open short positions of one stock that the ladder is showing (follows "Show expiring within" and the Show boxes) (spreads count their net credit); longs are left out
-function openCredit(sym){const sh=positions.filter(p=>p.sym===sym&&p.side==="short"&&p.prem!=null&&p.show&&dleft(p.exp)>=0&&dleft(p.exp)<=horizon); if(!sh.length) return "";
-  const t=sh.reduce((a,p)=>a+p.prem*100*p.qty,0);
-  return `<span class="earn ocred" title="Premium collected on ${sh.length} open short position${sh.length>1?"s":""}: the most you keep if they all expire worthless">Open credit +$${Math.round(t).toLocaleString("en-US")}</span>`}
+// open premium of one stock, for the positions the ladder is showing (follows "Show expiring within" and the Show boxes):
+// green = collected on shorts (spreads count their net credit), red = paid on longs. Tap it to see the net; the choice is kept on this device.
+let ocNet=store.get("ocredNet",false);
+function openCredit(sym){const L=positions.filter(p=>p.sym===sym&&p.prem!=null&&p.show&&dleft(p.exp)>=0&&dleft(p.exp)<=horizon); if(!L.length) return "";
+  const sum=a=>a.reduce((t,p)=>t+p.prem*100*p.qty,0), sh=L.filter(p=>p.side==="short"), lg=L.filter(p=>p.side==="long"), c=sum(sh), d=sum(lg), n=c-d;
+  const m=v=>"$"+Math.round(Math.abs(v)).toLocaleString("en-US");
+  const tip=`Collected ${m(c)} on ${sh.length} open short${sh.length===1?"":"s"}, paid ${m(d)} on ${lg.length} open long${lg.length===1?"":"s"}. Tap to show ${ocNet?"both sides":"the net"}.`;
+  const body=ocNet?`Open net <b class="${n<0?"neg":"pos"}">${n<0?"−":"+"}${m(n)}</b>`
+    :`Open ${sh.length?`<b class="pos">+${m(c)}</b>`:""}${sh.length&&lg.length?" / ":""}${lg.length?`<b class="neg">−${m(d)}</b>`:""}`;
+  return `<button type="button" class="earn ocred" data-ocred title="${tip}" aria-label="${tip}">${body}</button>`}
 function schedule(){clearInterval(timer);timer=setInterval(fetchQuotes,(DEMO?20:every)*1000)}   // the demo makes up a new price every 20 seconds
 const priceOf=s=>manual[s]??quotes[s]?.c??null;
 
@@ -632,6 +641,7 @@ function pickPos(id,from){selPos=selPos===id?null:id;
   if(!selPos) return; const el=from==="row"?document.querySelector(`[data-mk="${selPos}"]`):document.querySelector(`tr[data-row="${selPos}"]`);
   if(el) el.scrollIntoView({block:"nearest",behavior:"smooth"})}
 document.addEventListener("click",e=>{
+  if(e.target.closest("[data-ocred]")){ocNet=!ocNet;store.set("ocredNet",ocNet);render();return}
   const spk=e.target.closest("[data-spk]"); if(spk){const s=spk.dataset.spk;speakMuted.has(s)?speakMuted.delete(s):speakMuted.add(s);store.set("speakMuted",[...speakMuted]);render();return}
   const fb=e.target.closest("[data-fold]"); if(fb){const s=fb.dataset.fold;folded.has(s)?folded.delete(s):folded.add(s);store.set("folded",[...folded]);render();return}
   const mk=e.target.closest("[data-mk]"); if(mk){if(!document.body.classList.contains("compact"))pickPos(mk.dataset.mk,"ladder");return}
@@ -750,7 +760,15 @@ const addBanked=st=>st.some(a=>/^Banked/i.test(a[0]))||!st.some(a=>/^Open credit
 const nstrat=x=>({sym:String(x.sym||"TSLA").toUpperCase(),name:x.name||"Strategy",
   legs:(x.legs||[]).map(l=>({kind:l.kind==="put"?"put":"call",side:l.side==="long"?"long":"short",strike:+l.strike,...(l.strike2?{strike2:+l.strike2}:{}),exp:l.exp,qty:+l.qty||1,prem:l.prem==null||l.prem===""?null:+l.prem,label:l.label||"",...(l.chain?{chain:String(l.chain)}:{})})),
   marks:(x.marks||[]).map(m=>({v:+m.v,t:m.t||""})),stats:addBanked((x.stats||[]).map(a=>[a[0]||"",+a[1]||0,...(a[2]?[a[2]]:[])])),
-  extra:x.extra||"",steps:(x.steps||[]).map(a=>[a[0]||"",a[1]||"",a[2]==null||a[2]===""?null:+a[2],...(a[3]?[String(a[3])]:[])]),plan:x.plan||""});
+  extra:x.extra||"",steps:(x.steps||[]).map(a=>{const r=[a[0]||"",a[1]||"",a[2]==null||a[2]===""?null:+a[2]],c=a[3]?String(a[3]):"",p=a[4]==null||a[4]===""||isNaN(+a[4])?null:+a[4];
+    if(c||p!=null)r.push(c); if(p!=null)r.push(p); return r}),plan:x.plan||""});
+// a step that closes something (a roll, a buy-back, an expiry): its box shows the realised P&L of what it closed
+const isClose=st=>st[4]!=null||/ → /.test(st[1])||/^(Bought back|Closed)\b/i.test(st[1])||/\b(expired|assigned|chain done)\b/i.test(st[1]);
+// realised P&L per step: stored (import or typed in), or worked out from Banked when only one closing step on the card is missing it
+function stepPnls(s){const out=s.steps.map(st=>isClose(st)?(st[4]??null):undefined), miss=out.map((v,i)=>v===null?i:-1).filter(i=>i>=0);
+  const bank=s.stats.find(a=>/^Banked/i.test(a[0])&&!a[2]);
+  if(miss.length===1&&bank){out[miss[0]]=Math.round(bank[1]-out.reduce((t,v)=>t+(v||0),0));out.derived=miss[0]}
+  return out}
 let strats=store.get("strats",null); strats=Array.isArray(strats)?strats.map(nstrat):DEFAULT_STRATS.map(nstrat);
 let stratsAsof=store.get("stratsAsof",DEFAULT_ASOF), stratsEdited=store.get("stratsEdited",""), editing=null, linkPos=true;
 $("json").value=pasteText();
@@ -863,9 +881,9 @@ function editHTML(s,i){
      <label class="ck"><input type="checkbox" id="linkPos" ${linkPos?"checked":""}> Also add / remove the leg on the Positions screen</label></div>
    <div><h4>Break-even and cost lines</h4>${s.marks.map((m,j)=>`<div class="row">${I(`marks.${j}.t`,m.t,"text",190)} ${I(`marks.${j}.v`,m.v,"number",90)} ${X("delMark",j,"Remove this line")}</div>`).join("")}
      <button class="btn ebtn" data-act="addMark">+ Line</button></div>
-   <div><h4>Roll history</h4>${s.steps.map((a,j)=>`<div class="row">${I(`steps.${j}.0`,a[0],"text",64)} ${I(`steps.${j}.1`,a[1],"text",230)} ${I(`steps.${j}.2`,a[2]??"","number",80)} ${CS(`steps.${j}.3`,a[3])} ${X("delStep",j,"Remove this step")}</div>`).join("")}
+   <div><h4>Roll history</h4>${s.steps.map((a,j)=>`<div class="row">${I(`steps.${j}.0`,a[0],"text",64)} ${I(`steps.${j}.1`,a[1],"text",230)} ${I(`steps.${j}.2`,a[2]??"","number",80)} ${CS(`steps.${j}.3`,a[3])} <span class="note" title="Realised profit or loss of the position this step closed">P&amp;L</span>${I(`steps.${j}.4`,a[4]??"","number",80)} ${X("delStep",j,"Remove this step")}</div>`).join("")}
      <div class="add"><label>Date<input id="ns_date" type="date" value="${isoToday()}"></label><label>What happened<input id="ns_text" type="text" style="width:210px" placeholder="Bought back Dec 18 $410 call → Sold Jan 15 '27 $420 call"></label>
-       <label>Paid (+) / cost (−) $<input id="ns_amt" type="number" step="any" style="width:80px" placeholder="+250"></label><label>Chain${CO("ns_chain",lastC?lastC[3]:"")}</label>
+       <label>Paid (+) / cost (−) $<input id="ns_amt" type="number" step="any" style="width:80px" placeholder="+250"></label><label title="Profit or loss of the position you closed. It is added to Banked.">Realised P&amp;L $<input id="ns_pnl" type="number" step="any" style="width:80px" placeholder="+120"></label><label>Chain${CO("ns_chain",lastC?lastC[3]:"")}</label>
        <label class="ck"><input type="checkbox" id="ns_be" ${s.marks.length?"checked":""}> Move break-even lines by it, over <input id="ns_sh" type="number" value="${100*(firstShort?firstShort.qty:1)}" style="width:62px"> shares</label>
        <button class="btn" data-act="addStep">+ Log it</button></div>
      <p class="note">For a roll, write what you closed, then →, then what you opened, e.g. "Bought back Dec 18 $410 call → Sold Jan 15 '27 $420 call". Each side shows on its own line. For spreads, write the sold strike first: "Closed Dec 11 $380/$405 call spread → Sold Feb 19 '27 $390/$415 call spread". A credit lowers the break-even lines, a debit raises them. Untick it for call credit spreads.</p></div>
@@ -901,11 +919,17 @@ function renderStrategies(){
         return `<div><span>${esc(l)}</span><b class="${cls(v,f)}">${money(v,f)}</b></div>`}).join("")}</div>
       ${stratSVG(s,px)}
       ${s.extra?`<p class="note sx">${esc(s.extra)}</p>`:""}
-      ${s.steps.length?`<div class="steps">${chainGroups(s).map(g=>{const stp=([d,t,a,c])=>`<div class="stp${c&&CHAIN_COL[c]&&!chainOpen(s,c)?" closed":""}"${tint(s,c).replace(" class-closed","")}><span class="sd">${esc(d)}</span><span class="st">${rollHTML(t)}</span>${a==null?"":`<b class="${a<0?"neg":"pos"}">${money(a)}</b>`}</div>`;
+      ${s.steps.length?`<div class="steps">${(()=>{const P=stepPnls(s), PI=new Map(s.steps.map((st,i)=>[st,i])), pnlOf=st=>P[PI.get(st)];
+      const num=st=>{const i=PI.get(st),a=st[2],p=P[i];
+        if(p===undefined) return a==null?"":`<span class="open" title="${a<0?"Paid":"Collected"} when it was opened">$${Math.abs(Math.round(a)).toLocaleString("en-US")} ${a<0?"paid":"collected"}</span>`;
+        const net=a==null?"":` · net cash of this step ${money(a)}`;
+        if(p===null) return `<b class="big unk" title="Realised P&amp;L not known yet: drop your Wealthsimple export to fill it in, or type it in under Edit${net}">–</b>`;
+        return `<b class="big ${p<0?"neg":"pos"}" title="Realised ${p<0?"loss":"profit"} on what this step closed${P.derived===i?" (worked out from Banked)":""}${net}">${money(p)}</b>`};
+      return chainGroups(s).map(g=>{const stp=st=>{const [d,t,a,c]=st;return `<div class="stp${c&&CHAIN_COL[c]&&!chainOpen(s,c)?" closed":""}"${tint(s,c).replace(" class-closed","")}><span class="sd">${esc(d)}</span><span class="st">${rollHTML(t)}</span>${num(st)}</div>`};
         const closed=g.c&&CHAIN_COL[g.c]&&!chainOpen(s,g.c), key=s.sym+"|"+s.name+"|"+g.c;
-        if(closed&&!unfolded.has(key)){const net=g.items.reduce((t,x)=>t+(x[2]||0),0), first=g.items[0], last=g.items[g.items.length-1];
-          return `<div class="chain"><button type="button" class="stp closed fold" data-act="fold" data-k="${esc(key)}" title="${esc(first[1])}: tap to see its ${g.items.length} steps"><span class="sd">${esc(first[0])}${last[0]!==first[0]?" – "+esc(last[0]):""}</span><span class="st">Closed · ${g.items.length} step${g.items.length>1?"s":""} ›</span><b class="${net<0?"neg":"pos"}">${money(net)}</b></button></div>`}
-        return `<div class="chain">${closed?`<button type="button" class="stp closed fold unfold" data-act="fold" data-k="${esc(key)}" title="Fold this closed chain">‹</button>`:""}${g.items.map(stp).join('<span class="arr">→</span>')}</div>`}).join('<span class="cdiv"></span>')}</div>`:""}
+        if(closed&&!unfolded.has(key)){const ps=g.items.map(pnlOf).filter(v=>v!==undefined), known=ps.every(v=>v!=null), net=ps.reduce((t,v)=>t+(v||0),0), first=g.items[0], last=g.items[g.items.length-1];
+          return `<div class="chain"><button type="button" class="stp closed fold" data-act="fold" data-k="${esc(key)}" title="${esc(first[1])}: tap to see its ${g.items.length} steps"><span class="sd">${esc(first[0])}${last[0]!==first[0]?" – "+esc(last[0]):""}</span><span class="st">Closed · ${g.items.length} step${g.items.length>1?"s":""} ›</span>${!ps.length?"":known?`<b class="big ${net<0?"neg":"pos"}" title="Realised P&amp;L of this chain">${money(net)}</b>`:`<b class="big unk" title="Realised P&amp;L not known yet for every step">–</b>`}</button></div>`}
+        return `<div class="chain">${closed?`<button type="button" class="stp closed fold unfold" data-act="fold" data-k="${esc(key)}" title="Fold this closed chain">‹</button>`:""}${g.items.map(stp).join('<span class="arr">→</span>')}</div>`}).join('<span class="cdiv"></span>')})()}</div>`:""}
       ${s.plan?`<p class="plan"><b>Plan:</b> ${esc(s.plan)}</p>`:""}
       ${editing===i?editHTML(s,i):""}
     </article>`}).join("")}</div>`;
@@ -919,7 +943,8 @@ $("stratView").addEventListener("change",e=>{const el=e.target;
   const p=el.dataset.p; if(!p) return; const i=+el.closest(".sedit").dataset.i, s=strats[i];
   let v=el.value; if(el.type==="number") v=v===""?null:+v; if(p==="sym") v=v.toUpperCase().trim();
   if(/^legs\.\d+\.(strike2|chain)$/.test(p)&&!v){delete s.legs[+p.split(".")[1]][p.split(".")[2]]}
-  else if(/^steps\.\d+\.3$/.test(p)){const st=s.steps[+p.split(".")[1]]; if(v) st[3]=v; else st.length=3}
+  else if(/^steps\.\d+\.3$/.test(p)){const st=s.steps[+p.split(".")[1]]; st[3]=v||""; if(!v&&st[4]==null) st.length=3}
+  else if(/^steps\.\d+\.4$/.test(p)){const st=s.steps[+p.split(".")[1]]; if(v==null){st.length=Math.min(st.length,4);if(!st[3])st.length=3} else {st[3]=st[3]||"";st[4]=v}}
   else setPath(s,p,v);
   if(/^stats\.\d+\.1$/.test(p)&&v==null) setPath(s,p,0);
   stratChanged(!/^(extra|plan|steps\.\d+\.[01]|stats\.\d+\.0|marks\.\d+\.t)$/.test(p));
@@ -942,7 +967,9 @@ $("stratView").addEventListener("click",e=>{const b=e.target.closest("[data-act]
     s.legs.push(l); if(linkPos&&!positions.some(posMatch(s.sym,l))) positions.push(norm({...l,sym:s.sym,label:l.label||s.name}))}
   if(act==="addStep"){const t=v("ns_text").trim(); if(!t){$("ns_text").focus();return}
     const amt=v("ns_amt")===""?null:+v("ns_amt"), sh=+v("ns_sh")||100;
-    const st=[v("ns_date")?shortDate(v("ns_date")):shortDate(isoToday()),t,amt]; if(v("ns_chain")) st.push(v("ns_chain")); s.steps.push(st);
+    const pnl=v("ns_pnl")===""?null:Math.round(+v("ns_pnl"));
+    const st=[v("ns_date")?shortDate(v("ns_date")):shortDate(isoToday()),t,amt]; if(v("ns_chain")||pnl!=null) st.push(v("ns_chain")); if(pnl!=null) st.push(pnl); s.steps.push(st);
+    const bk=s.stats.find(a=>/^Banked/i.test(a[0])&&!a[2]); if(pnl!=null&&bk) bk[1]=Math.round(bk[1]+pnl);
     if(amt&&$("ns_be").checked) s.marks.forEach(m=>m.v=Math.round((m.v-amt/sh)*100)/100)}
   stratChanged(); if(act==="addLeg"||act==="delLeg") render();
 });
@@ -1047,10 +1074,10 @@ function analyseImport(text){
   const first=rows[0].effective_date, last=dt(rows[rows.length-1]), warn=[], block=[];
   if(first>IMP_START_MAX) block.push(`This export starts on ${first}. Export the full range, from Sep 19, so every position's history is in it.`);
   if(last<=lastImport) warn.push(`Nothing newer than your last import (${lastImport.slice(0,10)}). Positions are still checked against it.`);
-  const st={}, shares={}, ev=[];
+  const st={}, shares={}, ev=[], oldEv=[];
   for(const r of rows){const o=occ(r.symbol), q=+r.quantity;
     if(!o){ if(r.symbol&&r.quantity&&/Trade|Transfer|Assign|Exercis/i.test(r.activity_type)&&!/^(CAD|USD)$/.test(r.symbol)){shares[r.symbol]=(shares[r.symbol]||0)+q;
-        if(dt(r)>lastImport) ev.push({t:dt(r),sym:r.symbol,stock:true,q,type:r.activity_type,sub:r.activity_sub_type,cash:+r.net_cash_amount||0,desc:r.description})}
+        (dt(r)>lastImport?ev:oldEv).push({t:dt(r),sym:r.symbol,stock:true,q,type:r.activity_type,sub:r.activity_sub_type,cash:+r.net_cash_amount||0,desc:r.description})}
       continue}
     if(!r.quantity||isNaN(q)) continue;
     const k=lkey(o), s=st[k]||(st[k]={...o,q:0,avg:null}), before=s.q, price=r.activity_type==="Trade"?tradePrice(r,q):0, avgBefore=s.avg;
@@ -1058,7 +1085,7 @@ function analyseImport(text){
     else if(Math.abs(q)>Math.abs(before)){s.avg=price}
     s.q=+(before+q).toFixed(4); if(s.q===0) s.avg=null;
     if(r.activity_type!=="Trade"&&r.activity_type!=="OptionExpiry"&&dt(r)>lastImport) warn.push(`${r.activity_type} on ${r.symbol} (${r.effective_date}): applied to positions; check the strategy card by hand.`);
-    if(dt(r)>lastImport) ev.push({t:dt(r),...o,k,q,before,after:s.q,price,avgBefore,type:r.activity_type,cash:+r.net_cash_amount||0});
+    (dt(r)>lastImport?ev:oldEv).push({t:dt(r),...o,k,q,before,after:s.q,price,avgBefore,type:r.activity_type,cash:+r.net_cash_amount||0});
   }
   // ---- positions: the export decides every contract it has traded; anything else in the app is kept as is
   const known=new Set(Object.keys(st)), remain={};
@@ -1072,9 +1099,13 @@ function analyseImport(text){
   const loose=Object.entries(remain).filter(([k,q])=>q).map(([k,q])=>{const [sym,kind,strike,exp]=k.split("|");return {sym,kind,strike:+strike,exp,q,avg:st[k]&&st[k].avg!=null?+st[k].avg.toFixed(2):null}});
   const added=groupLegs(loose).map(p=>({...p,label:defLabel(p)}));
   // ---- strategy-card steps: cluster the new events per stock, 5 minutes apart at most
-  ev.sort((a,b)=>a.t.localeCompare(b.t)); const clusters=[];
-  ev.forEach(e=>{const c=clusters.find(c=>c.sym===e.sym&&(new Date(e.t.replace(" ","T"))-new Date(c.last.replace(" ","T")))<=300000);
-    if(c){c.ev.push(e);c.last=e.t}else clusters.push({sym:e.sym,t:e.t,last:e.t,ev:[e]})});
+  const clusterize=list=>{list.sort((a,b)=>a.t.localeCompare(b.t)); const out=[];
+    list.forEach(e=>{const c=out.find(c=>c.sym===e.sym&&(new Date(e.t.replace(" ","T"))-new Date(c.last.replace(" ","T")))<=300000);
+      if(c){c.ev.push(e);c.last=e.t}else out.push({sym:e.sym,t:e.t,last:e.t,ev:[e]})}); return out};
+  const clusters=clusterize(ev);
+  // realised P&L of the option legs a group of fills closed (null when it closed nothing)
+  const closedPnl=c=>{let p=0,n=0;c.ev.forEach(e=>{if(e.stock||!(Math.abs(e.after)<Math.abs(e.before)))return;
+    const q=e.before>0?Math.min(e.before,-e.q):Math.max(e.before,-e.q),k=Math.abs(q),a=e.avgBefore||0,px=e.type==="Trade"?e.price:0;n++;p+=q<0?(a-px)*100*k:(px-a)*100*k});return n?Math.round(p):null};
   const cards=JSON.parse(JSON.stringify(strats)).map(nstrat), steps=[], questions=[], shareNotes=[];
   const findLeg=(card,l)=>card.legs.findIndex(x=>x.kind===l.kind&&x.exp===l.exp&&(x.strike===l.strike||x.strike2===l.strike));
   clusters.forEach(c=>{
@@ -1107,7 +1138,14 @@ function analyseImport(text){
   });
   // shares: keep the "shares" numbers on the cards in step with the export
   Object.entries(shares).forEach(([sym,n])=>{cards.forEach(cd=>{if(cd.sym!==sym)return;cd.stats.forEach(a=>{if(a[2]==="cov"&&a[1]!==n){shareNotes.push(`${sym} shares ${a[1].toLocaleString("en-US")} → ${n.toLocaleString("en-US")} (${cd.name})`)}})})});
-  return {rows:rows.length,first,last,warn,block,kept,removed,added,steps,questions,shares,shareNotes,cards};
+  // past rolls already on the cards: fill in their realised P&L from the full export (same stock, same day, same cash)
+  let filled=0;
+  clusterize(oldEv).forEach(c=>{const p=closedPnl(c); if(p==null) return;
+    const date=shortDate(c.t.slice(0,10)), cash=Math.round(c.ev.reduce((t,e)=>t+e.cash,0));
+    const cand=[]; cards.forEach(cd=>{if(cd.sym===c.sym)cd.steps.forEach(st=>{if(st[0]===date&&st[4]==null&&isClose(st))cand.push(st)})});
+    const hit=cand.filter(st=>Math.round(st[2]||0)===cash), st=hit.length===1?hit[0]:!hit.length&&cand.length===1?cand[0]:null;
+    if(st){st[3]=st[3]||"";st[4]=p;filled++}});
+  return {rows:rows.length,first,last,warn,block,kept,removed,added,steps,questions,shares,shareNotes,cards,filled};
 }
 function applyImport(A,answers){
   const before={positions:JSON.parse(JSON.stringify(positions)),strats:JSON.parse(JSON.stringify(strats)),lastImport,when:new Date().toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})};
@@ -1125,7 +1163,7 @@ function applyImport(A,answers){
     const ch=pl.opPos.length?(pl.chain&&!stillThere?pl.chain:fresh):pl.chain;
     pl.opPos.forEach(p=>cd.legs.push({...p,label:defLabel(p),chain:ch}));
     const text=pl.clText&&pl.opText?`${pl.clText} → ${pl.opText}`:(pl.clText||pl.opText);
-    if(text){const st=[pl.date,text,pl.cash?pl.cash:null];if(ch)st.push(ch);cd.steps.push(st)}
+    if(text){const st=[pl.date,text,pl.cash?pl.cash:null];if(ch||pl.clLegs.length)st.push(ch||"");if(pl.clLegs.length)st.push(Math.round(pl.pnl));cd.steps.push(st)}
     const s=cd.stats.find(a=>/^Banked/i.test(a[0])&&!a[2]); if(s&&pl.clLegs.length) s[1]=Math.round(s[1]+pl.pnl);
     const o=cd.stats.find(a=>/^Open credit/i.test(a[0])&&!a[2]); if(o) o[1]=Math.max(0,Math.round(o[1]+pl.openDelta));
   });
@@ -1149,7 +1187,7 @@ function showImport(A){
   const sec=(t,items)=>items.length?`<h4>${t}</h4><ul>${items.join("")}</ul>`:"";
   const cardsFor=s=>{const opts=s.cand.map(x=>`<option value="${x.i}"${x.i===s.plan.cardIdx?" selected":""}>${esc(x.cd.name)}</option>`).join("");return opts+`<option value="new"${s.plan.cardIdx===-1?" selected":""}>New card</option><option value="none">Positions only, no card</option>`};
   const stepsList=A.steps.filter(p=>p.q==null&&p.cardIdx!=null&&p.cardIdx>=0).map(p=>`<li><b>${esc(A.cards[p.cardIdx].name)}</b>: ${esc(p.clText&&p.opText?p.clText+" → "+p.opText:(p.clText||p.opText))}${p.cash?` <span class="${p.cash<0?"neg":"pos"}">${p.cash<0?"−":"+"}$${Math.abs(p.cash).toLocaleString("en-US")}</span>`:""}</li>`);
-  const nothing=!A.added.length&&!A.removed.length&&!A.steps.length&&!A.shareNotes.length;
+  const nothing=!A.added.length&&!A.removed.length&&!A.steps.length&&!A.shareNotes.length&&!A.filled;
   box.innerHTML=`<div class="impcard" role="dialog" aria-label="Import summary">
     <h3>Import: ${A.rows} rows, ${A.first} to ${A.last.slice(0,10)}</h3>
     ${A.block.map(t=>`<p class="neg"><b>${esc(t)}</b></p>`).join("")}
@@ -1158,6 +1196,7 @@ function showImport(A){
     ${sec("New positions",A.added.map(p=>`<li>${L(p)} <span class="note">@ ${p.prem==null?"?":"$"+p.prem.toFixed(2)}</span></li>`))}
     ${sec("Closed, expired or reduced",A.removed.map(p=>`<li>${L(p)}</li>`))}
     ${sec("Added to strategy cards",stepsList)}
+    ${A.filled?`<h4>Roll history</h4><p>Realised profit or loss filled in on ${A.filled} past roll${A.filled>1?"s":""}.</p>`:""}
     ${sec("Shares",A.shareNotes.map(t=>`<li>${esc(t)}</li>`))}
     ${A.questions.length?`<h4>Needs your call</h4>${A.questions.map((s,i)=>`<div class="impq"><span>${esc(s.text)}</span><select data-q="${i}">${cardsFor(s)}</select></div>`).join("")}`:""}
     <p class="note">${A.kept.length} positions stay as they are.</p>
@@ -1218,7 +1257,7 @@ save(false); render(); fetchQuotes(); schedule();
 /* ---------- self-update: when a newer index.html is on GitHub, reload into it ----------
    APP_VERSION changes with every file Claude sends. The page asks GitHub for a fresh copy (bypassing every cache)
    when it opens, when you come back to it, and every 15 minutes; if the version differs, it reloads. */
-const APP_VERSION="2026-12-04.5";
+const APP_VERSION="2026-12-04.6";
 (()=>{document.getElementById("appVer").textContent="Version "+APP_VERSION+".";
   if(location.protocol==="file:") return;
   const busy=()=>{const a=document.activeElement;return (a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||(typeof editing!=="undefined"&&editing!==null)};
