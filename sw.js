@@ -7,7 +7,7 @@ self.addEventListener("push", e => e.waitUntil((async () => {
   let items = [];
   try { const r = await fetch(ALERTS + "latest", { cache: "no-store" }); items = await r.json() } catch (err) {}
   const fresh = items.filter(x => Date.now() - x.t < 10 * 60000);
-  if (!fresh.length) return self.registration.showNotification("ClearStrikes", { body: "Something on your ladder needs a look.", tag: "jmoney" });
+  if (!fresh.length) return self.registration.showNotification("ClearStrikes", { body: "Something on your ladder needs a look.", tag: "clearstrikes" });
   const t0 = fresh[0].t;   // everything from the same check
   for (const x of fresh.filter(x => x.t === t0).reverse()) {
     // urgency dot at the start of the title (shows everywhere, iPhone too): red = in the money, yellow = getting close
