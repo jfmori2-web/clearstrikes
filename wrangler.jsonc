@@ -1,0 +1,10 @@
+// Cloudflare serves this repo as a static site at clearstrikes.com (Workers static assets, no build step).
+// "/" is the landing page (index.html), "/app" the app (app.html), "/demo" the demo (demo.html).
+{
+  "name": "clearstrikes",
+  "compatibility_date": "2026-11-30",
+  "assets": {
+    "directory": ".",
+    "html_handling": "auto-trailing-slash"
+  }
+}
